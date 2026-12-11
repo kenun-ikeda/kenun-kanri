@@ -32,7 +32,10 @@
   th{background:#f2f6fb;font-size:12px;color:#44556b}
   .mono{font-variant-numeric:tabular-nums}
   .right{text-align:right}
-  .wk-row{display:grid;grid-template-columns:1.4fr .9fr .9fr .7fr .9fr auto;gap:8px;align-items:center;margin-bottom:8px}
+  .wk-row{display:grid;grid-template-columns:1.3fr .8fr .8fr .8fr .6fr .7fr auto;gap:8px;align-items:center;margin-bottom:8px}
+  .steba-pick label{font-size:15px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
+  .steba-pick input{margin-right:6px}
+  .steba-pick label:has(input:checked){background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
   .wk-row input,.wk-row select{padding:8px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-family:inherit;width:100%}
   .wk-head{font-size:11px;color:#8794a6}
   .msg{font-size:13px;margin-top:8px}
@@ -68,24 +71,32 @@
   <!-- 入力 -->
   <section id="tab-input">
     <div class="card">
+      <h2>捨場を選択</h2>
+      <div class="radios steba-pick" id="f-steba"></div>
+      <div style="font-size:12px;color:#51607a;margin-top:8px" id="steba-note"></div>
+    </div>
+
+    <div class="card">
       <h2>日誌（1日・1捨場）</h2>
       <div class="grid2">
         <div class="fld"><label>日付</label><input type="date" class="in" id="f-date"></div>
-        <div class="fld"><label>捨場</label><select class="in" id="f-basho"></select></div>
+        <div class="fld"><label>捨場</label><input class="in" id="f-basho" readonly style="background:#f2f6fb"></div>
       </div>
-      <div class="grid2">
-        <div class="fld"><label>天気1</label><div class="radios" id="f-tenki1"></div></div>
-        <div class="fld"><label>接続</label><div class="radios" id="f-setsuzoku"></div></div>
-      </div>
-      <div class="fld"><label>天気2</label><div class="radios" id="f-tenki2"></div></div>
-      <div class="fld"><label>作業内容</label><div class="checks" id="f-sagyou"></div></div>
-      <div class="grid2">
-        <div class="fld"><label>その他作業</label><input class="in" id="f-sagyouOther" placeholder="チェック以外の作業"></div>
-        <div class="fld"><label>備考（作業以外）</label><input class="in" id="f-memo"></div>
-      </div>
-      <div class="grid2">
-        <div class="fld"><label>日搬入量㎥</label><input class="in" id="f-hanin" inputmode="decimal"></div>
-        <div class="fld"><label>燃料</label><input class="in" id="f-nenryo"></div>
+      <div id="full-fields">
+        <div class="grid2">
+          <div class="fld"><label>天気1</label><div class="radios" id="f-tenki1"></div></div>
+          <div class="fld"><label>接続</label><div class="radios" id="f-setsuzoku"></div></div>
+        </div>
+        <div class="fld"><label>天気2</label><div class="radios" id="f-tenki2"></div></div>
+        <div class="fld"><label>作業内容</label><div class="checks" id="f-sagyou"></div></div>
+        <div class="grid2">
+          <div class="fld"><label>その他作業</label><input class="in" id="f-sagyouOther" placeholder="チェック以外の作業"></div>
+          <div class="fld"><label>備考（作業以外）</label><input class="in" id="f-memo"></div>
+        </div>
+        <div class="grid2">
+          <div class="fld"><label>日搬入量㎥</label><input class="in" id="f-hanin" inputmode="decimal"></div>
+          <div class="fld"><label>燃料</label><input class="in" id="f-nenryo"></div>
+        </div>
       </div>
       <div class="fld"><label>タウン警備（警備会社・区分・人数・時間）</label>
         <div class="row">
@@ -99,8 +110,9 @@
     </div>
 
     <div class="card">
-      <h2>作業員（人・時間）</h2>
-      <div class="wk-row wk-head"><div>作業員</div><div>開始</div><div>終了</div><div>休憩</div><div>人工数</div><div></div></div>
+      <h2>作業員</h2>
+      <p style="font-size:12px;color:#51607a;margin:0 0 8px">社員は時間（開始・終了・休憩）、下請けは回数（日数）を入力してください。テクノ捨場はデフォルトの作業員が入ります。</p>
+      <div class="wk-row wk-head"><div>作業員</div><div>種別</div><div>開始</div><div>終了</div><div>休憩</div><div>回数</div><div></div></div>
       <div id="wk-list"></div>
       <button class="btn sec sm" onclick="addWk()">＋ 作業員を追加</button>
     </div>
@@ -133,10 +145,17 @@ const GAS_URL='https://script.google.com/macros/s/AKfycbxNBJTyPBCu4amoTX9elH1kE7
 const GAS_TOKEN='kenun-haisetsu-2026';
 const PAGE_PASSWORD='kenun-steba';   // ← この入力ページの合言葉。変えたい時はここ
 
-const BASHO=['厚別地区雪堆積場','もみじ台南雪堆積場','札幌ドーム','マルチ'];
 const TENKI=['晴','雪','曇','雨'];
 const SETSUZOKU=['のち','ときどき'];
-const SAGYOU_OPTS=['雪処理ステージ作り','雪かき上げ','場内整備','捨場作業'];
+// ステバごとの仕様（Salesforceの各ステバ登録フローに合わせる）
+// テクノ捨場＝天気・接続・作業・日搬入量・燃料ありのフル項目＋デフォルト作業員。もみじ台南＝日付＋タウン警備のみ、作業員は手入力。
+const STEBA={
+  'テクノ捨場':{ basho:'厚別地区雪堆積場', full:true,
+    sagyou:['雪処理ステージ作り','雪かき上げ','場内整備'],
+    emp:['丸一雅史','大野弘二','石岡伸也'],                               // 従業員の時間（社員）
+    sub:['佐々木翔太','佐々木聖哉','川上裕也','山谷獅王翔','佐々木蓮斗'] },  // 作業員の日数（下請け）
+  'もみじ台南捨場':{ basho:'もみじ台南雪堆積場', full:false, sagyou:[], emp:[], sub:[] }
+};
 const KEIBI_KAISHA=['タウン警備'];   // 警備会社（増えたらここに追加）
 const KEIBI_KUBUN=['交通誘導員 A (昼)','交通誘導員 A (夜)','交通誘導員 B (昼)','交通誘導員 B (夜)'];  // タウン警備の区分（管理側マスタと同じ文言）
 const NINKU=['1.0','0.5','1.5'];
@@ -157,22 +176,39 @@ async function gasAppend(key,rows){ var r=await fetch(GAS_URL,{method:'POST',bod
 function fillForm(){
   document.getElementById('f-date').value=todayStr();
   document.getElementById('l-date').value=todayStr();
-  document.getElementById('f-basho').innerHTML=BASHO.map(function(b){return '<option>'+esc(b)+'</option>';}).join('');
+  var names=Object.keys(STEBA);
+  document.getElementById('f-steba').innerHTML=names.map(function(n,i){return '<label><input type="radio" name="steba" value="'+esc(n)+'"'+(i===0?' checked':'')+' onchange="applySteba(this.value)">'+esc(n)+'</label>';}).join('');
   document.getElementById('f-townkeibiKaisha').innerHTML='<option value="">（警備なし）</option>'+KEIBI_KAISHA.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
   document.getElementById('f-townkeibiKubun').innerHTML='<option value="">（区分）</option>'+KEIBI_KUBUN.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
   function radios(host,name,arr){ document.getElementById(host).innerHTML=arr.map(function(v){return '<label><input type="radio" name="'+name+'" value="'+esc(v)+'">'+esc(v)+'</label>';}).join(''); }
   radios('f-tenki1','tenki1',TENKI); radios('f-setsuzoku','setsuzoku',SETSUZOKU); radios('f-tenki2','tenki2',TENKI);
-  document.getElementById('f-sagyou').innerHTML=SAGYOU_OPTS.map(function(v){return '<label><input type="checkbox" value="'+esc(v)+'">'+esc(v)+'</label>';}).join('');
   document.getElementById('dl-names').innerHTML=NAMES.map(function(n){return '<option value="'+esc(n)+'">';}).join('');
-  if(!document.querySelectorAll('#wk-list .wk-row').length){ addWk(); addWk(); }
+  applySteba(names[0]);
 }
-function addWk(){
+function currentSteba(){ var el=document.querySelector('input[name="steba"]:checked'); return el?el.value:Object.keys(STEBA)[0]; }
+// ステバ切替：捨場名・項目の表示/非表示・作業チェック・デフォルト作業員を切り替える
+function applySteba(name){
+  var s=STEBA[name]; if(!s) return;
+  document.getElementById('f-basho').value=s.basho;
+  document.getElementById('full-fields').style.display=s.full?'':'none';
+  document.getElementById('f-sagyou').innerHTML=(s.sagyou||[]).map(function(v){return '<label><input type="checkbox" value="'+esc(v)+'">'+esc(v)+'</label>';}).join('');
+  var host=document.getElementById('wk-list'); host.innerHTML='';
+  (s.emp||[]).forEach(function(n){ addWk(n,'社員'); });
+  (s.sub||[]).forEach(function(n){ addWk(n,'下請け'); });
+  if(!host.children.length){ addWk('','社員'); addWk('','社員'); }
+  document.getElementById('steba-note').textContent = s.full
+    ? 'テクノ捨場：天気・接続・作業・日搬入量・燃料あり。デフォルトの作業員（社員3名・下請け5名）が入ります。不要な人は×で消せます。'
+    : 'もみじ台南捨場：日付とタウン警備のみ。作業員は手入力で追加してください。';
+}
+function addWk(name,kind){
   var div=document.createElement('div'); div.className='wk-row';
-  div.innerHTML='<input list="dl-names" placeholder="氏名" class="wk-name">'
+  var k=(kind==='下請け')?'下請け':'社員';
+  div.innerHTML='<input list="dl-names" placeholder="氏名" class="wk-name" value="'+esc(name||'')+'">'
+    +'<select class="wk-kind"><option'+(k==='社員'?' selected':'')+'>社員</option><option'+(k==='下請け'?' selected':'')+'>下請け</option></select>'
     +'<input type="time" class="wk-start" value="08:00">'
     +'<input type="time" class="wk-end" value="17:00">'
     +'<input inputmode="decimal" class="wk-rest" value="1.0">'
-    +'<select class="wk-ninku">'+NINKU.map(function(v){return '<option>'+v+'</option>';}).join('')+'</select>'
+    +'<input inputmode="decimal" class="wk-ninku" value="1.0" style="text-align:right">'
     +'<button class="btn sec sm" onclick="this.parentNode.remove()">×</button>';
   document.getElementById('wk-list').appendChild(div);
 }
@@ -183,7 +219,7 @@ async function saveNisshi(){
   var date=document.getElementById('f-date').value, basho=document.getElementById('f-basho').value;
   if(!date||!basho){ saveMsg('日付と捨場は必須です。','#b4231b'); return; }
   var workers=[].map.call(document.querySelectorAll('#wk-list .wk-row'),function(r){
-    return {name:r.querySelector('.wk-name').value.trim(), start:r.querySelector('.wk-start').value, end:r.querySelector('.wk-end').value, rest:r.querySelector('.wk-rest').value, ninku:r.querySelector('.wk-ninku').value};
+    return {name:r.querySelector('.wk-name').value.trim(), kind:r.querySelector('.wk-kind').value, start:r.querySelector('.wk-start').value, end:r.querySelector('.wk-end').value, rest:r.querySelector('.wk-rest').value, ninku:r.querySelector('.wk-ninku').value};
   }).filter(function(w){ return w.name; });
   var nid='N'+Date.now();
   var header={id:nid,date:date,basho:basho,tenki1:radioVal('tenki1'),setsuzoku:radioVal('setsuzoku'),tenki2:radioVal('tenki2'),
@@ -192,7 +228,7 @@ async function saveNisshi(){
     inputter:document.getElementById('f-inputter').value, created:new Date().toLocaleString('ja-JP'),
     townkeibiKaisha:document.getElementById('f-townkeibiKaisha').value, townkeibiHours:document.getElementById('f-townkeibiHours').value,
     townkeibiKubun:document.getElementById('f-townkeibiKubun').value};
-  var detail=workers.map(function(w){ return {nid:nid,date:date,basho:basho,worker:w.name,start:w.start,end:w.end,rest:w.rest,ninku:w.ninku}; });
+  var detail=workers.map(function(w){ return {nid:nid,date:date,basho:basho,worker:w.name,start:w.start,end:w.end,rest:w.rest,ninku:w.ninku,kind:w.kind}; });
   saveMsg('保存中…','#9a6a12'); setSync('保存中…');
   try{
     var r1=await gasAppend('nisshi',[header]);
@@ -201,8 +237,8 @@ async function saveNisshi(){
       saveMsg('登録しました（'+date+' '+basho+' 作業員'+detail.length+'名）。','#2f6b2a'); setSync('保存しました','#cde8c6');
       // フォームを軽くリセット（日付・捨場は残す）
       ['f-sagyouOther','f-memo','f-hanin','f-nenryo','f-townkeibi','f-townkeibiHours'].forEach(function(id){document.getElementById(id).value='';});
-      document.querySelectorAll('#f-sagyou input:checked, input[name="tenki1"]:checked, input[name="tenki2"]:checked, input[name="setsuzoku"]:checked').forEach(function(i){i.checked=false;});
-      document.getElementById('wk-list').innerHTML=''; addWk(); addWk();
+      document.querySelectorAll('input[name="tenki1"]:checked, input[name="tenki2"]:checked, input[name="setsuzoku"]:checked').forEach(function(i){i.checked=false;});
+      applySteba(currentSteba());   // 作業チェック・デフォルト作業員を再セット
     } else { saveMsg('保存に失敗しました。通信環境・パスワードを確認してください。','#b4231b'); setSync('エラー','#f3c0c0'); }
   }catch(e){ saveMsg('保存に失敗しました：'+e.message,'#b4231b'); setSync('エラー','#f3c0c0'); }
 }
