@@ -396,7 +396,6 @@
         <span class="note">1行＝1回（昼 or 夜）。夜勤は「作業を始めた日」で記録。将来は作業日報・GPSから自動で埋めます。</span>
         <div class="spacer"></div>
         <button class="btn sec sm" onclick="addWlog()">＋ 行を追加</button>
-        <button class="btn sec sm" onclick="seedWlogDemo()">サンプル投入</button>
       </div>
       <div class="tbl-wrap" id="wlog-host"></div>
     </div>
@@ -414,7 +413,7 @@
   <section class="tab" id="tab-haifu">
     <div class="card no-print-card">
       <h2>月次 配布資料（給与明細用）</h2>
-      <p class="hint">月と区分を選び、<b>印刷したい人にチェック</b>を入れて印刷してください。<b>手当（金額）のある人だけ</b>チェックできます。人は<b>社員／アルバイト</b>で絞り込めます。チェックした人が1人1ページで印刷されます。<span style="color:#b4231b">※現在はダミーデータ</span>。</p>
+      <p class="hint">月と区分を選び、<b>印刷したい人にチェック</b>を入れて印刷してください。<b>手当（金額）のある人だけ</b>チェックできます。人は<b>社員／アルバイト</b>で絞り込めます。チェックした人が1人1ページで印刷されます。<span class="muted">※金額はデジタコ（運搬）実績のある人のみ表示。実績の無い人は「手当なし」になります。</span></p>
       <div class="row no-print">
         <label>対象月 <input type="month" class="in" id="hf-month" onchange="renderHaifu()" style="width:150px"></label>
         <label>区分
@@ -572,7 +571,7 @@ async function syncFromGAS(){
     if(!res||!res.ok){ setGasStatus('err'); _gasSyncing=false; return false; }
     var d=res.data||{};
     ['emp','company','machine','tanka','shoku','genba','pattern','contract','gaichu'].forEach(function(k){ if(d[k]){ MD[k]=d[k]; try{localStorage.setItem(mDef(k).ls, JSON.stringify(d[k]));}catch(e){} } });
-    if(d.digitaco&&d.digitaco.length){ DIGI=fromGasDigitaco(d.digitaco); try{localStorage.setItem(LS_DIGI,JSON.stringify(DIGI));}catch(e){} }
+    if(d.digitaco){ DIGI=fromGasDigitaco(d.digitaco); try{localStorage.setItem(LS_DIGI,JSON.stringify(DIGI));}catch(e){} }
     if(d.sagyou){ SAGYOU=fromGasSagyou(d.sagyou); saveSagyou(); }
     if(d.wlog){ WLOG=fromGasWlog(d.wlog); saveWlog(); }
     if(d.nippou){ SAVED=fromGasNippou(d.nippou); try{localStorage.setItem(LS_NIP,JSON.stringify(SAVED));}catch(e){} }
@@ -663,13 +662,16 @@ function roleKubun(role){ return '社員'; }
 function roleTanka(role){ return /オペ|入力作業/.test(role)?800:600; }
 function companyGuess(role){ return /外注/.test(role)?'':'株式会社ケンウン'; }
 // --- 各マスタのシード（既存の定数から生成） ---
+// 手当対象外（技能実習生 等）＝配布資料で手当を付けない人。従業員マスタの「手当」列で○/×を編集可
+var TEATE_OFF={'ギラン':1,'プディン':1,'アイ':1,'アイ・プディン・ギラン':1};
+function teateOf(name){ return TEATE_OFF[name]?'×':'○'; }
 function seedEmp(){
   var out=[], seen={};
   (typeof ROSTER_FULL!=='undefined'?ROSTER_FULL:[]).forEach(function(r){
     if(!r.name||seen[r.name]) return; seen[r.name]=1;
-    out.push({no:DIGI_NO[r.name]||'', name:r.name, company:companyGuess(r.role), kubun:roleKubun(r.role), shoku:r.role||'', tanka:'', memo:''});
+    out.push({no:DIGI_NO[r.name]||'', name:r.name, company:companyGuess(r.role), kubun:roleKubun(r.role), shoku:r.role||'', tanka:'', teate:teateOf(r.name), memo:''});
   });
-  SITE_INPUTTERS.forEach(function(n){ if(seen[n]) return; seen[n]=1; out.push({no:'',name:n,company:'株式会社ケンウン',kubun:'日額',shoku:'作業員',tanka:'',memo:'入力サイト'}); });
+  SITE_INPUTTERS.forEach(function(n){ if(seen[n]) return; seen[n]=1; out.push({no:'',name:n,company:'株式会社ケンウン',kubun:'日額',shoku:'作業員',tanka:'',teate:teateOf(n),memo:'入力サイト'}); });
   return out;
 }
 function seedCompany(){ return [
@@ -832,7 +834,8 @@ const MDEFS=[
   {key:'emp', title:'従業員マスタ', ls:'jm_emp', seed:seedEmp, cols:[
     {k:'no',label:'従業員番号',w:88},{k:'name',label:'氏名',w:110},
     {k:'company',label:'会社',w:150,list:'company'},{k:'kubun',label:'区分',w:80,sel:['社員','日額','下請け']},
-    {k:'shoku',label:'職種',w:150,list:'shoku'},{k:'tanka',label:'単価',w:76,num:true},{k:'memo',label:'備考',w:140}]},
+    {k:'shoku',label:'職種',w:150,list:'shoku'},{k:'tanka',label:'単価',w:76,num:true},
+    {k:'teate',label:'手当',w:56,sel:['○','×']},{k:'memo',label:'備考',w:140}]},
   {key:'company', title:'会社マスタ', ls:'jm_company', seed:seedCompany, cols:[
     {k:'name',label:'会社名',w:260},{k:'abbr',label:'略称',w:110},{k:'kubun',label:'区分',w:100,sel:['自社','外注','下請け','企業体','警備']},{k:'memo',label:'備考',w:160}]},
   {key:'machine', title:'機械マスタ', ls:'jm_machine', seed:seedMachine, cols:[
@@ -964,7 +967,7 @@ function renderWlog(){
   var dls='<datalist id="dl-wlname">'+names.filter(function(v,i,a){return v&&a.indexOf(v)===i;}).map(function(n){return '<option value="'+esc(n)+'">';}).join('')+'</datalist>';
   var rows=WLOG.map(function(w,i){return {w:w,i:i};}).filter(function(o){return o.w.company===comp;});
   var html=dls+'<table><tr><th>日付</th><th>氏名</th><th>昼夜</th><th>職種</th><th></th></tr>';
-  if(!rows.length){ html+='<tr><td class="empty" colspan="5">この会社の稼働ログがありません。「行を追加」または「サンプル投入」。</td></tr>'; }
+  if(!rows.length){ html+='<tr><td class="empty" colspan="5">この会社の稼働ログがありません。「＋ 行を追加」で入力してください。</td></tr>'; }
   rows.forEach(function(o){
     var w=o.w, i=o.i;
     html+='<tr><td><input type="date" class="in" style="width:150px" value="'+esc(w.日付||'')+'" onchange="setWlog('+i+',\'日付\',this.value)"></td>'
@@ -979,21 +982,6 @@ function renderWlog(){
 function addWlog(){ WLOG.push({company:curShikyuCompany(), 日付:(curShikyuMonth()||'2026-12')+'-01', name:'', yoru:'夜', job:jobOptions(curShikyuCompany())[0]||'OP'}); saveWlog(); renderWlog(); renderShikyu(); }
 function delWlog(i){ WLOG.splice(i,1); saveWlog(); renderWlog(); renderShikyu(); }
 function setWlog(i,k,v){ if(WLOG[i]){ WLOG[i][k]=v; saveWlog(); renderShikyu(); } }
-function seedWlogDemo(){
-  var comp=curShikyuCompany(), mo=curShikyuMonth()||'2026-12';
-  if(comp!=='剛建'){ alert('サンプルは剛建用です。会社を剛建にして試してください。'); return; }
-  var demo=[
-    // 佐々木翔太：月額520,000。昼=誘導（昼） 夜=OP を数回（積み上げが月額に届かない例）
-    ['佐々木翔太','昼','誘導（昼）'],['佐々木翔太','夜','OP'],['佐々木翔太','夜','OP'],['佐々木翔太','昼','誘導（昼）'],['佐々木翔太','夜','OP'],
-    // 佐々木聖哉：日額20,500。誘導を5回（日額×5）
-    ['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','昼','誘導（昼）'],['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','夜','誘導（夜）'],
-    // 契約なしの田中：OPを積み上げ、誘導（夜）＋誘導車で借上2,000加算の例
-    ['田中一郎','夜','OP'],['田中一郎','夜','OP'],['田中一郎','夜','誘導（夜）'],['田中一郎','夜','誘導車']
-  ];
-  var d=1;
-  demo.forEach(function(a){ WLOG.push({company:'剛建', 日付:mo+'-'+pad(((d++)%27)+1), name:a[0], yoru:a[1], job:a[2]}); });
-  saveWlog(); renderWlog(); renderShikyu();
-}
 function calcShikyu(company, month){
   var tanka=tankaForCompany(company), byName={};
   WLOG.forEach(function(w){
@@ -1055,7 +1043,7 @@ function exportShikyuCsv(){
 // 従業員マスタの区分 → 配布資料の区分表示（社員 / アルバイト / 下請け）
 function haifuKubun(k){ return k==='日額'?'アルバイト':(k==='下請け'?'下請け':'社員'); }
 function haifuPeople(){
-  return (MD.emp||[]).filter(function(e){return e.name;}).map(function(e){ return {name:e.name, kubun:haifuKubun(e.kubun), shoku:e.shoku||'', tanka:e.tanka}; });
+  return (MD.emp||[]).filter(function(e){return e.name;}).map(function(e){ return {name:e.name, kubun:haifuKubun(e.kubun), shoku:e.shoku||'', tanka:e.tanka, teate:e.teate}; });
 }
 function seedRand(str){ var h=2166136261; for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
   return function(){ h+=0x6D2B79F5; var t=h; t=Math.imul(t^t>>>15,1|t); t^=t+Math.imul(t^t>>>7,61|t); return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -1072,30 +1060,17 @@ function digiRecordsFor(name, month){
   });
 }
 function haifuData(name, kubunDisp, month){
-  // デジタコ実データがあれば優先（運搬・昼）
+  // 手当対象外（従業員マスタ 手当=×）は常に手当なし
+  var pp=haifuPeople().find(function(x){return x.name===name;});
+  if(pp && pp.teate==='×') return {rows:[], cnt:0, hours:0, money:0};
+  // デジタコ(運搬・昼)の実データのみ。実績が無い人は手当なし（ダミーは出さない）。
   var digi=digiRecordsFor(name, month);
   if(digi.length){
     digi.sort(function(a,b){ return a.day-b.day; });
     var dh=digi.reduce(function(s,r){return s+r.時間;},0), dm=digi.reduce(function(s,r){return s+r.金額;},0);
     return {rows:digi, cnt:digi.length, hours:Math.round(dh*10)/10, money:dm, source:'デジタコ'};
   }
-  var rnd=seedRand(name+'|'+month);
-  var p=haifuPeople().find(function(x){return x.name===name;})||{};
-  var shoku=p.shoku||'作業員';
-  var y=Number(month.slice(0,4)), mo=Number(month.slice(5,7));
-  var dim=new Date(y,mo,0).getDate();
-  var n=10+Math.floor(rnd()*9), used={}, rows=[];
-  for(var k=0;k<n*2 && rows.length<n;k++){
-    var day=1+Math.floor(rnd()*dim), yoru=rnd()<0.6?'夜':'昼', key=day+yoru;
-    if(used[key]) continue; used[key]=1;
-    var genba=GENBA_LIST[Math.floor(rnd()*GENBA_LIST.length)];
-    var hours=Math.round((7.5+rnd()*3.2)*10)/10;
-    var kingaku = kubunDisp==='アルバイト' ? 15000 : Math.round((Number(p.tanka)||800)*hours);
-    rows.push({day:day, 日付:month+'-'+pad(day), 昼夜:yoru, 職種:shoku, 現場:genba, 時間:hours, 金額:kingaku});
-  }
-  rows.sort(function(a,b){ return a.day-b.day || (a.昼夜<b.昼夜?-1:1); });
-  var th=rows.reduce(function(s,r){return s+r.時間;},0), tm=rows.reduce(function(s,r){return s+r.金額;},0);
-  return {rows:rows, cnt:rows.length, hours:Math.round(th*10)/10, money:tm};
+  return {rows:[], cnt:0, hours:0, money:0};
 }
 let HAIFU_SEL={};  // 印刷対象に選んだ氏名
 function haifuListForKubun(){
@@ -1624,8 +1599,8 @@ function exportSagyouCsv(){
 
 /* ========= デジタコ（拘束時間管理）取込 ========= */
 const LS_DIGI='josetsu_digi_v1';
-// 実データ（2026年11月 拘束時間管理）をサンプルとして内蔵
-const DIGI_SAMPLE={"persons":[{"empno":"1","name":"菅沼憲一","days":{"2026-11-02":474,"2026-11-04":307,"2026-11-05":383,"2026-11-06":504,"2026-11-09":468,"2026-11-11":415,"2026-11-12":510,"2026-11-16":568,"2026-11-17":644,"2026-11-18":439,"2026-11-19":499,"2026-11-20":241,"2026-11-21":479,"2026-11-22":366,"2026-11-23":118,"2026-11-24":312,"2026-11-25":61,"2026-11-26":366,"2026-11-30":627}},{"empno":"2","name":"大西靖生","days":{"2026-11-02":511,"2026-11-03":312,"2026-11-04":386,"2026-11-05":488,"2026-11-06":359,"2026-11-09":280,"2026-11-10":513,"2026-11-11":436,"2026-11-12":152,"2026-11-13":612,"2026-11-14":127,"2026-11-16":441,"2026-11-18":367,"2026-11-19":352,"2026-11-20":250,"2026-11-21":89,"2026-11-23":86,"2026-11-24":735,"2026-11-25":290,"2026-11-26":521,"2026-11-27":487,"2026-11-30":627}},{"empno":"8","name":"佐井川彰吾","days":{"2026-11-02":506,"2026-11-03":288,"2026-11-04":548,"2026-11-05":412,"2026-11-06":201,"2026-11-09":486,"2026-11-10":34,"2026-11-12":546,"2026-11-13":610,"2026-11-16":435,"2026-11-17":456,"2026-11-18":582,"2026-11-19":440,"2026-11-20":304,"2026-11-24":515,"2026-11-25":552,"2026-11-26":599,"2026-11-27":338,"2026-11-30":515}},{"empno":"10","name":"三木幸一","days":{"2026-11-02":424,"2026-11-03":187,"2026-11-04":263,"2026-11-05":502,"2026-11-06":491,"2026-11-09":458,"2026-11-10":609,"2026-11-12":518,"2026-11-13":178,"2026-11-16":127,"2026-11-17":866,"2026-11-18":583,"2026-11-19":667,"2026-11-20":325,"2026-11-21":104,"2026-11-23":396,"2026-11-24":224,"2026-11-25":228,"2026-11-26":695,"2026-11-27":469,"2026-11-29":142,"2026-11-30":274}},{"empno":"20","name":"辻伸次","days":{"2026-11-02":726,"2026-11-03":441,"2026-11-04":747,"2026-11-05":509,"2026-11-06":127,"2026-11-07":332,"2026-11-09":513,"2026-11-10":565,"2026-11-11":714,"2026-11-12":582,"2026-11-13":770,"2026-11-14":215,"2026-11-16":545,"2026-11-17":496,"2026-11-18":446,"2026-11-19":407,"2026-11-20":684,"2026-11-21":309,"2026-11-24":515,"2026-11-25":646,"2026-11-26":502,"2026-11-27":401,"2026-11-30":419}},{"empno":"23","name":"丸一雅史","days":{"2026-11-02":802,"2026-11-04":555,"2026-11-05":418,"2026-11-06":648,"2026-11-09":299,"2026-11-10":523,"2026-11-11":617,"2026-11-12":814,"2026-11-13":627,"2026-11-16":516,"2026-11-17":562,"2026-11-18":209,"2026-11-19":523,"2026-11-20":358,"2026-11-23":362,"2026-11-24":570,"2026-11-25":340,"2026-11-26":525,"2026-11-27":322,"2026-11-28":336,"2026-11-29":116,"2026-11-30":554}},{"empno":"24","name":"土田航平","days":{"2026-11-02":561,"2026-11-03":266,"2026-11-04":668,"2026-11-05":260,"2026-11-06":223,"2026-11-09":174,"2026-11-10":455,"2026-11-11":557,"2026-11-12":630,"2026-11-13":375,"2026-11-14":193,"2026-11-16":430,"2026-11-17":560,"2026-11-18":396,"2026-11-19":269,"2026-11-20":557,"2026-11-21":384,"2026-11-24":463,"2026-11-25":518,"2026-11-26":462,"2026-11-27":535,"2026-11-28":87,"2026-11-30":436}},{"empno":"26","name":"畠山博企","days":{"2026-11-02":137,"2026-11-04":365,"2026-11-06":445,"2026-11-09":326,"2026-11-10":394,"2026-11-12":258,"2026-11-13":244,"2026-11-16":354,"2026-11-17":341,"2026-11-18":321,"2026-11-19":800,"2026-11-20":293,"2026-11-23":290,"2026-11-24":562,"2026-11-25":405,"2026-11-26":369,"2026-11-27":426,"2026-11-30":435}},{"empno":"27","name":"石岡伸也","days":{"2026-11-02":572,"2026-11-04":647,"2026-11-05":429,"2026-11-06":615,"2026-11-09":358,"2026-11-10":843,"2026-11-11":254,"2026-11-12":569,"2026-11-13":489,"2026-11-16":447,"2026-11-17":256,"2026-11-18":532,"2026-11-19":288,"2026-11-20":536,"2026-11-21":164,"2026-11-23":200,"2026-11-24":869,"2026-11-25":542,"2026-11-26":523,"2026-11-27":300,"2026-11-30":420}},{"empno":"28","name":"村井陽介","days":{"2026-11-02":281,"2026-11-04":284,"2026-11-05":115,"2026-11-06":481,"2026-11-09":433,"2026-11-10":428,"2026-11-11":352,"2026-11-13":207,"2026-11-16":239,"2026-11-17":42,"2026-11-19":551,"2026-11-20":266,"2026-11-24":751,"2026-11-25":66,"2026-11-26":11,"2026-11-27":416}},{"empno":"29","name":"北山京平","days":{"2026-11-02":426,"2026-11-04":611,"2026-11-05":229,"2026-11-06":312,"2026-11-09":358,"2026-11-10":502,"2026-11-11":519,"2026-11-13":536,"2026-11-14":296,"2026-11-16":471,"2026-11-17":71,"2026-11-19":449,"2026-11-20":616,"2026-11-24":321,"2026-11-25":195,"2026-11-27":427,"2026-11-30":516}}],"dates":["2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-07","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-14","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30"],"file":"拘束時間管理_2026年11月度決定版.xlsm"};
+// デジタコ初期データは空（スプレッドシートから取り込む運用）
+const DIGI_SAMPLE={persons:[],dates:[],file:''};   // 初期は空
 let DIGI=(function(){ try{ var s=localStorage.getItem(LS_DIGI); if(s) return JSON.parse(s); }catch(e){} return DIGI_SAMPLE; })();
 (function(){
   var dd=document.getElementById('digi-drop'), df=document.getElementById('digi-file');
