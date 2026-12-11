@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>捨場日誌 入力</title>
+<style>
+  :root{ --accent:#1f4e79; --line:#d9e1ea; --ink:#1f2b3a; }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f3f6fa}
+  header{background:var(--accent);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0}
+  header .sub{font-size:12px;opacity:.85}
+  nav{display:flex;gap:6px;background:#fff;border-bottom:1px solid var(--line);padding:6px 12px;position:sticky;top:0;z-index:5}
+  nav button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 18px;font-size:14px;font-family:inherit;cursor:pointer;color:#33455c}
+  nav button.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+  .wrap{max-width:900px;margin:0 auto;padding:14px 12px 60px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+  h2{font-size:16px;margin:0 0 10px}
+  .fld{margin-bottom:12px}
+  .fld>label{display:block;font-size:13px;color:#51607a;margin-bottom:4px;font-weight:600}
+  .in{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font-size:15px;font-family:inherit;background:#fff}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .radios,.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+  .radios label,.checks label{font-size:14px;display:inline-flex;align-items:center;gap:5px;color:#2a3a49}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:15px;font-family:inherit;cursor:pointer;font-weight:700}
+  .btn.sec{background:#fff;color:var(--accent);border:1px solid var(--accent);font-weight:600}
+  .btn.sm{padding:6px 12px;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid #eef0f4;padding:7px 8px;text-align:left}
+  th{background:#f2f6fb;font-size:12px;color:#44556b}
+  .mono{font-variant-numeric:tabular-nums}
+  .right{text-align:right}
+  .wk-row{display:grid;grid-template-columns:1.4fr .9fr .9fr .7fr .9fr auto;gap:8px;align-items:center;margin-bottom:8px}
+  .wk-row input,.wk-row select{padding:8px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-family:inherit;width:100%}
+  .wk-head{font-size:11px;color:#8794a6}
+  .msg{font-size:13px;margin-top:8px}
+  .empty{color:#8794a6;padding:14px;text-align:center}
+  #lock{position:fixed;inset:0;background:#1f3550;display:flex;align-items:center;justify-content:center;z-index:9999}
+  .lock-box{background:#fff;border-radius:12px;padding:26px 30px;width:300px;max-width:86vw;text-align:center}
+  .lock-box input{width:100%;padding:10px;border:1px solid var(--line);border-radius:7px;font-size:16px;margin:12px 0}
+  .lock-box .btn{width:100%}
+  @media(max-width:640px){ .grid2{grid-template-columns:1fr} .wk-row{grid-template-columns:1fr 1fr;gap:6px} .wk-head{display:none} }
+</style>
+</head>
+<body>
+<div id="lock">
+  <div class="lock-box">
+    <div style="font-weight:800;color:var(--accent)">❄ 捨場日誌 入力</div>
+    <div style="font-size:13px;color:#51607a;margin-top:6px">パスワードを入力してください</div>
+    <input type="password" id="lock-pw" onkeydown="if(event.key==='Enter')tryUnlock()">
+    <button class="btn" onclick="tryUnlock()">入る</button>
+    <div id="lock-msg" class="msg" style="color:#b4231b"></div>
+  </div>
+</div>
+
+<header>
+  <h1>❄ 捨場日誌</h1><span class="sub">入力・一覧（除排雪）</span>
+  <span id="sync" style="margin-left:auto;font-size:12px"></span>
+</header>
+<nav>
+  <button id="t-input" class="active" onclick="showTab('input')">入力</button>
+  <button id="t-list" onclick="showTab('list')">一覧</button>
+</nav>
+
+<div class="wrap">
+  <!-- 入力 -->
+  <section id="tab-input">
+    <div class="card">
+      <h2>日誌（1日・1捨場）</h2>
+      <div class="grid2">
+        <div class="fld"><label>日付</label><input type="date" class="in" id="f-date"></div>
+        <div class="fld"><label>捨場</label><select class="in" id="f-basho"></select></div>
+      </div>
+      <div class="grid2">
+        <div class="fld"><label>天気1</label><div class="radios" id="f-tenki1"></div></div>
+        <div class="fld"><label>接続</label><div class="radios" id="f-setsuzoku"></div></div>
+      </div>
+      <div class="fld"><label>天気2</label><div class="radios" id="f-tenki2"></div></div>
+      <div class="fld"><label>作業内容</label><div class="checks" id="f-sagyou"></div></div>
+      <div class="grid2">
+        <div class="fld"><label>その他作業</label><input class="in" id="f-sagyouOther" placeholder="チェック以外の作業"></div>
+        <div class="fld"><label>備考（作業以外）</label><input class="in" id="f-memo"></div>
+      </div>
+      <div class="grid2">
+        <div class="fld"><label>日搬入量㎥</label><input class="in" id="f-hanin" inputmode="decimal"></div>
+        <div class="fld"><label>燃料</label><input class="in" id="f-nenryo"></div>
+      </div>
+      <div class="fld"><label>タウン警備（警備会社・区分・人数・時間）</label>
+        <div class="row">
+          <select class="in" id="f-townkeibiKaisha" style="max-width:150px"></select>
+          <select class="in" id="f-townkeibiKubun" style="max-width:190px"></select>
+          <input class="in" id="f-townkeibi" inputmode="numeric" placeholder="人数" style="max-width:90px">
+          <input class="in" id="f-townkeibiHours" inputmode="decimal" placeholder="時間(8h超は残業)" style="max-width:150px">
+        </div>
+      </div>
+      <div class="fld"><label>入力者</label><input class="in" id="f-inputter" list="dl-names" placeholder="あなたの名前"></div>
+    </div>
+
+    <div class="card">
+      <h2>作業員（人・時間）</h2>
+      <div class="wk-row wk-head"><div>作業員</div><div>開始</div><div>終了</div><div>休憩</div><div>人工数</div><div></div></div>
+      <div id="wk-list"></div>
+      <button class="btn sec sm" onclick="addWk()">＋ 作業員を追加</button>
+    </div>
+
+    <div class="row">
+      <button class="btn" onclick="saveNisshi()">登録する</button>
+      <span id="save-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <!-- 一覧 -->
+  <section id="tab-list" style="display:none">
+    <div class="card">
+      <h2>一覧（日付を選ぶと、その日に誰が何時間働いたか）</h2>
+      <div class="row" style="margin-bottom:10px">
+        <label>日付 <input type="date" class="in" id="l-date" style="width:170px" onchange="renderList()"></label>
+        <button class="btn sec sm" onclick="loadList()">↻ 最新を取得</button>
+        <span id="list-cnt" style="font-size:13px;color:#51607a"></span>
+      </div>
+      <div id="list-body"><div class="empty">日付を選んでください。</div></div>
+    </div>
+  </section>
+</div>
+
+<datalist id="dl-names"></datalist>
+
+<script>
+/* ===== 設定（本体アプリと同じスプレッドシート／トークン。捨場日誌はトークンのみで読み書き） ===== */
+const GAS_URL='https://script.google.com/macros/s/AKfycbxNBJTyPBCu4amoTX9elH1kE7iLe4-FyrTK9BwoVvEiquYcIb9xXD49NpoQ70WxQPD3/exec';
+const GAS_TOKEN='kenun-haisetsu-2026';
+const PAGE_PASSWORD='kenun-steba';   // ← この入力ページの合言葉。変えたい時はここ
+
+const BASHO=['厚別地区雪堆積場','もみじ台南雪堆積場','札幌ドーム','マルチ'];
+const TENKI=['晴','雪','曇','雨'];
+const SETSUZOKU=['のち','ときどき'];
+const SAGYOU_OPTS=['雪処理ステージ作り','雪かき上げ','場内整備','捨場作業'];
+const KEIBI_KAISHA=['タウン警備'];   // 警備会社（増えたらここに追加）
+const KEIBI_KUBUN=['交通誘導員 A (昼)','交通誘導員 A (夜)','交通誘導員 B (昼)','交通誘導員 B (夜)'];  // タウン警備の区分（管理側マスタと同じ文言）
+const NINKU=['1.0','0.5','1.5'];
+const NAMES=['池田孝路','冨山和弘','菅沼憲一','佐井川彰吾','辻伸次','三木幸一','石岡伸也','畠山博企','村井陽介','丸一雅史','北山京平','大西靖生','土田航平','大野弘二','東出光','宮越紘平','三木操','佐々木剛志','石戸谷保信','野本健太郎','土蔵辰彦','荒川','久保','大畑','富山','佐々木','中屋敷','須藤','鈴木','真名瀬'];
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function pad(n){ return (n<10?'0':'')+n; }
+function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function parseHM(s){ var m=String(s||'').match(/^(\d{1,2}):(\d{2})$/); return m?Number(m[1])*60+Number(m[2]):null; }
+function hmHours(st,en){ var a=parseHM(st),b=parseHM(en); if(a==null||b==null) return 0; var d=b-a; if(d<0)d+=1440; return Math.round(d/60*10)/10; }
+function setSync(t,c){ var e=document.getElementById('sync'); if(e){ e.textContent=t||''; e.style.color=c||'#dbe6f3'; } }
+
+/* ===== GAS（トークンのみ） ===== */
+async function gasReadNisshi(key){ var u=GAS_URL+'?action=read&token='+encodeURIComponent(GAS_TOKEN)+'&key='+key; var r=await fetch(u); return await r.json(); }
+async function gasAppend(key,rows){ var r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({token:GAS_TOKEN,action:'append',key:key,rows:rows})}); return await r.json(); }
+
+/* ===== 画面構築 ===== */
+function fillForm(){
+  document.getElementById('f-date').value=todayStr();
+  document.getElementById('l-date').value=todayStr();
+  document.getElementById('f-basho').innerHTML=BASHO.map(function(b){return '<option>'+esc(b)+'</option>';}).join('');
+  document.getElementById('f-townkeibiKaisha').innerHTML='<option value="">（警備なし）</option>'+KEIBI_KAISHA.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
+  document.getElementById('f-townkeibiKubun').innerHTML='<option value="">（区分）</option>'+KEIBI_KUBUN.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
+  function radios(host,name,arr){ document.getElementById(host).innerHTML=arr.map(function(v){return '<label><input type="radio" name="'+name+'" value="'+esc(v)+'">'+esc(v)+'</label>';}).join(''); }
+  radios('f-tenki1','tenki1',TENKI); radios('f-setsuzoku','setsuzoku',SETSUZOKU); radios('f-tenki2','tenki2',TENKI);
+  document.getElementById('f-sagyou').innerHTML=SAGYOU_OPTS.map(function(v){return '<label><input type="checkbox" value="'+esc(v)+'">'+esc(v)+'</label>';}).join('');
+  document.getElementById('dl-names').innerHTML=NAMES.map(function(n){return '<option value="'+esc(n)+'">';}).join('');
+  if(!document.querySelectorAll('#wk-list .wk-row').length){ addWk(); addWk(); }
+}
+function addWk(){
+  var div=document.createElement('div'); div.className='wk-row';
+  div.innerHTML='<input list="dl-names" placeholder="氏名" class="wk-name">'
+    +'<input type="time" class="wk-start" value="08:00">'
+    +'<input type="time" class="wk-end" value="17:00">'
+    +'<input inputmode="decimal" class="wk-rest" value="1.0">'
+    +'<select class="wk-ninku">'+NINKU.map(function(v){return '<option>'+v+'</option>';}).join('')+'</select>'
+    +'<button class="btn sec sm" onclick="this.parentNode.remove()">×</button>';
+  document.getElementById('wk-list').appendChild(div);
+}
+function radioVal(name){ var el=document.querySelector('input[name="'+name+'"]:checked'); return el?el.value:''; }
+function checkedVals(hostId){ return [].map.call(document.querySelectorAll('#'+hostId+' input:checked'),function(i){return i.value;}).join('・'); }
+
+async function saveNisshi(){
+  var date=document.getElementById('f-date').value, basho=document.getElementById('f-basho').value;
+  if(!date||!basho){ saveMsg('日付と捨場は必須です。','#b4231b'); return; }
+  var workers=[].map.call(document.querySelectorAll('#wk-list .wk-row'),function(r){
+    return {name:r.querySelector('.wk-name').value.trim(), start:r.querySelector('.wk-start').value, end:r.querySelector('.wk-end').value, rest:r.querySelector('.wk-rest').value, ninku:r.querySelector('.wk-ninku').value};
+  }).filter(function(w){ return w.name; });
+  var nid='N'+Date.now();
+  var header={id:nid,date:date,basho:basho,tenki1:radioVal('tenki1'),setsuzoku:radioVal('setsuzoku'),tenki2:radioVal('tenki2'),
+    sagyou:checkedVals('f-sagyou'),sagyouOther:document.getElementById('f-sagyouOther').value,memo:document.getElementById('f-memo').value,
+    hanin:document.getElementById('f-hanin').value,nenryo:document.getElementById('f-nenryo').value,townkeibi:document.getElementById('f-townkeibi').value,
+    inputter:document.getElementById('f-inputter').value, created:new Date().toLocaleString('ja-JP'),
+    townkeibiKaisha:document.getElementById('f-townkeibiKaisha').value, townkeibiHours:document.getElementById('f-townkeibiHours').value,
+    townkeibiKubun:document.getElementById('f-townkeibiKubun').value};
+  var detail=workers.map(function(w){ return {nid:nid,date:date,basho:basho,worker:w.name,start:w.start,end:w.end,rest:w.rest,ninku:w.ninku}; });
+  saveMsg('保存中…','#9a6a12'); setSync('保存中…');
+  try{
+    var r1=await gasAppend('nisshi',[header]);
+    var r2=detail.length? await gasAppend('nisshisai',detail) : {ok:true};
+    if(r1&&r1.ok&&r2&&r2.ok){
+      saveMsg('登録しました（'+date+' '+basho+' 作業員'+detail.length+'名）。','#2f6b2a'); setSync('保存しました','#cde8c6');
+      // フォームを軽くリセット（日付・捨場は残す）
+      ['f-sagyouOther','f-memo','f-hanin','f-nenryo','f-townkeibi','f-townkeibiHours'].forEach(function(id){document.getElementById(id).value='';});
+      document.querySelectorAll('#f-sagyou input:checked, input[name="tenki1"]:checked, input[name="tenki2"]:checked, input[name="setsuzoku"]:checked').forEach(function(i){i.checked=false;});
+      document.getElementById('wk-list').innerHTML=''; addWk(); addWk();
+    } else { saveMsg('保存に失敗しました。通信環境・パスワードを確認してください。','#b4231b'); setSync('エラー','#f3c0c0'); }
+  }catch(e){ saveMsg('保存に失敗しました：'+e.message,'#b4231b'); setSync('エラー','#f3c0c0'); }
+}
+function saveMsg(t,c){ var m=document.getElementById('save-msg'); if(m){ m.textContent=t; m.style.color=c||'#51607a'; } }
+
+/* ===== 一覧（日付→作業員ごとの時間） ===== */
+let NISSAI=[];
+async function loadList(){
+  setSync('読込中…');
+  try{ var r=await gasReadNisshi('nisshisai'); NISSAI=(r&&r.ok&&r.rows)?r.rows:[]; setSync('同期済み','#cde8c6'); }
+  catch(e){ NISSAI=[]; setSync('エラー','#f3c0c0'); }
+  renderList();
+}
+function renderList(){
+  var host=document.getElementById('list-body'); if(!host) return;
+  var date=document.getElementById('l-date').value;
+  var rows=NISSAI.filter(function(r){ return String(r.date)===date; });
+  var cnt=document.getElementById('list-cnt'); if(cnt) cnt.textContent=rows.length?('作業員 '+rows.length+'件'):'';
+  if(!rows.length){ host.innerHTML='<div class="empty">この日の記録はありません。（「↻ 最新を取得」を押してから日付を選んでください）</div>'; return; }
+  // 作業員ごとに労働時間を合計
+  var byName={};
+  rows.forEach(function(r){ var h=hmHours(r.start,r.end)-(Number(r.rest)||0); if(h<0)h=0; var k=r.worker; if(!byName[k]) byName[k]={name:k,hours:0,ninku:0,rows:[]}; byName[k].hours+=h; byName[k].ninku+=Number(r.ninku)||0; byName[k].rows.push(r); });
+  var html='<table><tr><th>作業員</th><th>捨場</th><th>開始</th><th>終了</th><th class="right">労働時間</th><th class="right">人工</th></tr>';
+  rows.sort(function(a,b){ return String(a.worker).localeCompare(String(b.worker),'ja'); }).forEach(function(r){
+    var h=hmHours(r.start,r.end)-(Number(r.rest)||0); if(h<0)h=0;
+    html+='<tr><td>'+esc(r.worker)+'</td><td>'+esc(r.basho)+'</td><td class="mono">'+esc(r.start)+'</td><td class="mono">'+esc(r.end)+'</td><td class="right mono">'+h.toFixed(1)+'h</td><td class="right mono">'+esc(r.ninku)+'</td></tr>';
+  });
+  // 人別合計
+  var names=Object.keys(byName);
+  html+='</table><h2 style="margin-top:16px;font-size:14px">人別 合計（'+date+'）</h2><table><tr><th>作業員</th><th class="right">合計時間</th><th class="right">人工合計</th></tr>';
+  names.sort(function(a,b){return a.localeCompare(b,'ja');}).forEach(function(n){ var g=byName[n]; html+='<tr><td>'+esc(n)+'</td><td class="right mono">'+(Math.round(g.hours*10)/10).toFixed(1)+'h</td><td class="right mono">'+(Math.round(g.ninku*10)/10)+'</td></tr>'; });
+  html+='</table>';
+  host.innerHTML=html;
+}
+
+/* ===== タブ・ログイン ===== */
+function showTab(name){
+  document.getElementById('t-input').classList.toggle('active',name==='input');
+  document.getElementById('t-list').classList.toggle('active',name==='list');
+  document.getElementById('tab-input').style.display=(name==='input')?'':'none';
+  document.getElementById('tab-list').style.display=(name==='list')?'':'none';
+  if(name==='list' && !NISSAI.length) loadList();
+}
+function appStart(){ var l=document.getElementById('lock'); if(l) l.style.display='none'; fillForm(); }
+function tryUnlock(){
+  var v=(document.getElementById('lock-pw')||{}).value||'';
+  if(v===PAGE_PASSWORD){ try{sessionStorage.setItem('steba_auth','1');}catch(e){} appStart(); }
+  else { document.getElementById('lock-msg').textContent='パスワードが違います'; }
+}
+(function(){ var ok=false; try{ ok=sessionStorage.getItem('steba_auth')==='1'; }catch(e){} if(ok) appStart(); else { var i=document.getElementById('lock-pw'); if(i) i.focus(); } })();
+</script>
+</body>
+</html>

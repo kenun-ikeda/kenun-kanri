@@ -178,6 +178,7 @@
   <button data-tab="import" onclick="showTab('import')">GPS取込</button>
   <button data-tab="digitaco" onclick="showTab('digitaco')">デジタコ</button>
   <button data-tab="shikyu" onclick="showTab('shikyu')">支給計算</button>
+  <button data-tab="gaichu" onclick="showTab('gaichu')">外注・請求</button>
   <button data-tab="master" onclick="showTab('master')">マスタ</button>
   <button data-tab="giyu" onclick="showTab('giyu')">給油表</button>
   <button data-tab="haifu" onclick="showTab('haifu')">配布資料</button>
@@ -429,6 +430,57 @@
     <div id="hf-body"></div>
   </section>
 
+  <!-- ===== 外注・請求付け合わせ ===== -->
+  <section class="tab" id="tab-gaichu">
+    <div class="card">
+      <h2>外注・請求付け合わせ</h2>
+      <p class="hint">除排雪に関わる外注会社（警備・ダンプ・下請け等）ごとに、<b>自社で記録した実績から算出した「想定金額」</b>と、会社から届いた<b>請求額</b>を突き合わせます。タウン警備は<b>捨場日誌</b>の入力から自動集計されます。単価は<b>外注会社マスタ</b>に <b>会社×区分（職種）</b>ごとに登録（基本単価＋保障時間＋時間外円/h）。想定＝数量×基本単価、稼働が保障時間を超えた分は 数量×超過h×時間外。タウン警備の4区分（交通誘導員A/B・昼/夜）はSalesforceの原価単価を初期登録済み。</p>
+      <div class="row">
+        <label>対象月 <input type="month" class="in" id="gc-month" onchange="renderGaichu()" style="width:150px"></label>
+        <button class="btn sec sm" onclick="syncFromGAS().then(renderGaichu)">↻ 最新を取得</button>
+        <div class="spacer"></div>
+        <span class="pill">想定＝自社記録 × 単価</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px">会社別サマリ（<span id="gc-month-label"></span>）</h3>
+      <div id="gc-summary"><div class="empty">対象月を選んでください。</div></div>
+    </div>
+
+    <div class="card" id="gc-detail-card" style="display:none">
+      <div class="row">
+        <h3 style="margin:0" id="gc-detail-title">明細</h3>
+        <div class="spacer"></div>
+        <button class="btn sec sm" onclick="gcCloseDetail()">× 閉じる</button>
+      </div>
+      <div id="gc-detail"></div>
+      <div class="row" style="margin-top:12px;align-items:flex-end;flex-wrap:wrap;gap:16px">
+        <div>
+          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">この会社・この月の請求額（円）</label>
+          <input class="in num" id="gc-seikyu" style="width:150px" inputmode="numeric" oninput="gcSeikyuChanged()">
+        </div>
+        <div style="font-size:14px">想定合計 <b id="gc-soutei" class="mono">0</b> 円</div>
+        <div style="font-size:14px">差額（請求−想定） <b id="gc-sagaku" class="mono">0</b> 円 <span id="gc-sagaku-pill"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px">外注実績の手入力（ダンプ・下請け等。タウン警備は捨場日誌から自動）</h3>
+      <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div><label style="font-size:12px;color:var(--muted);display:block">日付</label><input type="date" class="in" id="gj-date" style="width:150px"></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">会社</label><select class="in" id="gj-company" style="width:140px" onchange="gjFillKubun()"></select></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">区分</label><select class="in" id="gj-kubun" style="width:150px"></select></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">現場</label><input class="in" id="gj-genba" style="width:140px" placeholder="現場・捨場など"></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">数量</label><input class="in num" id="gj-qty" style="width:72px" inputmode="decimal"></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">時間</label><input class="in num" id="gj-hours" style="width:72px" inputmode="decimal" placeholder="8超で残業"></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block">メモ</label><input class="in" id="gj-memo" style="width:140px"></div>
+        <button class="btn sm" onclick="gjAdd()">＋ 追加</button>
+      </div>
+      <div id="gj-list" style="margin-top:12px"></div>
+    </div>
+  </section>
+
   <p class="note">※プロトタイプ：照合（不足/余分）、非GPS要員の手入力、月次配布資料、マスタのスプレッドシート保存は次段で追加します。</p>
 </div>
 
@@ -446,6 +498,7 @@ function showTab(name){
   if(name==='digitaco') renderDigitaco();
   if(name==='shikyu') initShikyu();
   if(name==='haifu') initHaifu();
+  if(name==='gaichu') initGaichu();
 }
 
 /* ========= データ保持 ========= */
@@ -518,11 +571,14 @@ async function syncFromGAS(){
     if(handleAuth(res)){ _gasSyncing=false; return false; }
     if(!res||!res.ok){ setGasStatus('err'); _gasSyncing=false; return false; }
     var d=res.data||{};
-    ['emp','company','machine','tanka','shoku','genba','pattern','contract'].forEach(function(k){ if(d[k]){ MD[k]=d[k]; try{localStorage.setItem(mDef(k).ls, JSON.stringify(d[k]));}catch(e){} } });
+    ['emp','company','machine','tanka','shoku','genba','pattern','contract','gaichu'].forEach(function(k){ if(d[k]){ MD[k]=d[k]; try{localStorage.setItem(mDef(k).ls, JSON.stringify(d[k]));}catch(e){} } });
     if(d.digitaco&&d.digitaco.length){ DIGI=fromGasDigitaco(d.digitaco); try{localStorage.setItem(LS_DIGI,JSON.stringify(DIGI));}catch(e){} }
     if(d.sagyou){ SAGYOU=fromGasSagyou(d.sagyou); saveSagyou(); }
     if(d.wlog){ WLOG=fromGasWlog(d.wlog); saveWlog(); }
     if(d.nippou){ SAVED=fromGasNippou(d.nippou); try{localStorage.setItem(LS_NIP,JSON.stringify(SAVED));}catch(e){} }
+    NISSHI = d.nisshi || NISSHI || [];                       // 捨場日誌（タウン警備の元データ）
+    if(d.gaichujisseki){ GJ = d.gaichujisseki.map(fromGasGj); try{localStorage.setItem(LS_GJ,JSON.stringify(GJ));}catch(e){} }
+    if(d.seikyu){ SEIKYU = d.seikyu.map(fromGasSeikyu); try{localStorage.setItem(LS_SEIKYU,JSON.stringify(SEIKYU));}catch(e){} }
     setGasStatus('ok'); _gasSyncing=false;
     var active=document.querySelector('nav button.active'); if(active) showTab(active.dataset.tab);
     return true;
@@ -622,7 +678,18 @@ function seedCompany(){ return [
   {name:'北日本重機ほか7社道路維持除雪共同企業体', abbr:'企業体', kubun:'企業体', memo:'元請（JV）'},
   {name:'剛建', abbr:'剛建', kubun:'下請け', memo:''},
   {name:'リモデル', abbr:'リモデル', kubun:'下請け', memo:'宇都宮'},
-  {name:'モトムラ', abbr:'モトムラ', kubun:'下請け', memo:'栗山'}
+  {name:'モトムラ', abbr:'モトムラ', kubun:'下請け', memo:'栗山'},
+  {name:'タウン警備', abbr:'タウン警備', kubun:'警備', memo:'タウン警備株式会社'},
+  {name:'株式会社ケンウン(2)', abbr:'ケンウン(2)', kubun:'自社', memo:'別単価区分'},
+  {name:'有馬工業', abbr:'有馬工業', kubun:'下請け', memo:''},
+  {name:'野崎興業株式会社', abbr:'野崎興業', kubun:'下請け', memo:''},
+  {name:'株式会社玲北', abbr:'玲北', kubun:'下請け', memo:''},
+  {name:'西崎', abbr:'西崎', kubun:'下請け', memo:''},
+  {name:'柴田興産株式会社', abbr:'柴田興産', kubun:'下請け', memo:''},
+  {name:'札幌縁日堂', abbr:'縁日堂', kubun:'下請け', memo:''},
+  {name:'株式会社北海メンテナンス', abbr:'北海メンテ', kubun:'下請け', memo:''},
+  {name:'株式会社佐興建設', abbr:'佐興建設', kubun:'下請け', memo:''},
+  {name:'株式会社楽将', abbr:'楽将', kubun:'下請け', memo:''}
 ]; }
 function seedMachine(){
   var mach=(typeof MACHINES_ALL!=='undefined'?MACHINES_ALL:[]);
@@ -637,24 +704,110 @@ function seedMachine(){
     return {reg:g.reg, kisyu:g.kisyu||'', kubun:/市5ち|官/.test(g.reg)?'官貸':'市貸与', area:mm.area||'', driver:mm.driver||'', seikyu:g.seikyu||'', place:g.place||'', memo:g.note||''};
   });
 }
-function seedTanka(){
-  // 社員（自社）は時給。会社ごと・作業内容ごとに 1回いくら/1日いくら を持つ
-  var rows=[
-    {company:'株式会社ケンウン', work:'機械オペ（社員）', unit:'時給', tanka:800, memo:'機械に乗る'},
-    {company:'株式会社ケンウン', work:'助手・誘導・その他（社員）', unit:'時給', tanka:600, memo:'機械以外'}
-  ];
-  // 剛建：令和8年度（2026/12〜）職種単価。1回（昼 or 夜）あたり
-  [['OP',26000,''],['誘導',20500,''],['誘導(誘導車)',20500,'借上2,000円/回を別途加算'],['作業員',20500,''],['助手',15000,'']].forEach(function(a){
-    rows.push({company:'剛建', work:a[0], unit:'回', tanka:a[1], memo:a[2]});
-  });
-  // その他の下請け・外注会社は空欄（実単価を入力）
-  ['北日本重機（株）','リモデル','モトムラ'].forEach(function(c){
-    rows.push({company:c, work:'オペ（機械）', unit:'日', tanka:'', memo:''});
-    rows.push({company:c, work:'オペ（機械）', unit:'回', tanka:'', memo:''});
-    rows.push({company:c, work:'助手', unit:'日', tanka:'', memo:''});
-  });
-  return rows;
-}
+// 単価マスタ：Salesforce「[01]除排雪日報単価一覧」(91件) を反映。会社×職種×単位×金額。
+// 会社名は既存マスタに合わせ正規化（株式会社剛建→剛建／北日本重機株式会社→北日本重機（株）／株式会社モトムラ→モトムラ／リモデルエンタープライス→リモデル）。
+// 会社名が空の行＝従業員個別単価（備考に従業員名）。
+function seedTanka(){ return [
+  {company:"", work:"誘導（夜）", unit:"回", tanka:20500, memo:"従業員:佐々木聖哉"},
+  {company:"", work:"作業員", unit:"回", tanka:20500, memo:"従業員:佐々木聖哉"},
+  {company:"", work:"捨場作業", unit:"回", tanka:15000, memo:"従業員:嶋川慶一"},
+  {company:"", work:"捨場作業", unit:"回", tanka:12000, memo:"従業員:工藤達也"},
+  {company:"", work:"捨場作業", unit:"回", tanka:10000, memo:"従業員:中山雅夫"},
+  {company:"有馬工業", work:"作業員", unit:"回", tanka:13000, memo:"人力除雪"},
+  {company:"有馬工業", work:"TS", unit:"回", tanka:20000, memo:"軽部単価 従業員:軽部"},
+  {company:"有馬工業", work:"BR", unit:"回", tanka:15000, memo:""},
+  {company:"有馬工業", work:"雪庇作業員", unit:"人", tanka:22000, memo:""},
+  {company:"有馬工業", work:"TS", unit:"回", tanka:20000, memo:""},
+  {company:"有馬工業", work:"誘導（昼）", unit:"回", tanka:14000, memo:""},
+  {company:"有馬工業", work:"誘導（夜）", unit:"回", tanka:14000, memo:""},
+  {company:"有馬工業", work:"助手", unit:"回", tanka:13000, memo:""},
+  {company:"野崎興業株式会社", work:"助手", unit:"回", tanka:10000, memo:""},
+  {company:"野崎興業株式会社", work:"作業員", unit:"回", tanka:12000, memo:""},
+  {company:"野崎興業株式会社", work:"人+運転", unit:"回", tanka:20000, memo:""},
+  {company:"野崎興業株式会社", work:"誘導（夜）", unit:"回", tanka:12000, memo:""},
+  {company:"野崎興業株式会社", work:"もみじ台(作業員+車）", unit:"回", tanka:17000, memo:""},
+  {company:"北日本重機（株）", work:"管理", unit:"h", tanka:600, memo:""},
+  {company:"北日本重機（株）", work:"BR", unit:"h", tanka:800, memo:""},
+  {company:"北日本重機（株）", work:"誘導(ケンウン)", unit:"h", tanka:600, memo:""},
+  {company:"北日本重機（株）", work:"助手", unit:"h", tanka:600, memo:""},
+  {company:"北日本重機（株）", work:"運搬", unit:"h", tanka:800, memo:""},
+  {company:"北日本重機（株）", work:"G", unit:"h", tanka:800, memo:""},
+  {company:"北日本重機（株）", work:"SR", unit:"h", tanka:800, memo:""},
+  {company:"北日本重機（株）", work:"TS", unit:"h", tanka:800, memo:""},
+  {company:"西崎", work:"捨場作業", unit:"回", tanka:17000, memo:""},
+  {company:"柴田興産株式会社", work:"捨場作業", unit:"回", tanka:17000, memo:"交通費1000円込"},
+  {company:"札幌縁日堂", work:"捨場作業", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社玲北", work:"DT(夜)", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"DT(昼)", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"捨場作業", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"G", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"HR", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"SR", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"BR", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"TS", unit:"回", tanka:22500, memo:""},
+  {company:"株式会社玲北", work:"作業員", unit:"回", tanka:16800, memo:""},
+  {company:"株式会社玲北", work:"助手", unit:"回", tanka:12000, memo:""},
+  {company:"株式会社北海メンテナンス", work:"助手", unit:"回", tanka:10000, memo:""},
+  {company:"株式会社佐興建設", work:"捨場作業", unit:"回", tanka:17000, memo:"交通費1000円込"},
+  {company:"剛建", work:"TS", unit:"回", tanka:26000, memo:""},
+  {company:"剛建", work:"作業員", unit:"回", tanka:20500, memo:""},
+  {company:"剛建", work:"誘導車", unit:"回", tanka:2000, memo:""},
+  {company:"剛建", work:"SR", unit:"回", tanka:26000, memo:""},
+  {company:"剛建", work:"雪捨場誘導他", unit:"回", tanka:20500, memo:""},
+  {company:"剛建", work:"誘導（夜）", unit:"回", tanka:20500, memo:""},
+  {company:"剛建", work:"助手", unit:"回", tanka:15000, memo:""},
+  {company:"剛建", work:"HR", unit:"回", tanka:26000, memo:""},
+  {company:"剛建", work:"誘導（昼）", unit:"回", tanka:20500, memo:""},
+  {company:"剛建", work:"捨場作業", unit:"回", tanka:20500, memo:""},
+  {company:"株式会社楽将", work:"助手", unit:"回", tanka:11000, memo:""},
+  {company:"モトムラ", work:"TS", unit:"回", tanka:20000, memo:""},
+  {company:"モトムラ", work:"助手", unit:"回", tanka:13000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"待機", unit:"回", tanka:4750, memo:""},
+  {company:"株式会社ケンウン(2)", work:"DT(昼)", unit:"回", tanka:15000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"DT(夜)", unit:"回", tanka:15000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"誘導車", unit:"回", tanka:2000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"捨場作業", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"事務", unit:"回", tanka:10500, memo:""},
+  {company:"株式会社ケンウン(2)", work:"夜当番", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"夜待機", unit:"回", tanka:9000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"誘導（夜）", unit:"回", tanka:14000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"誘導（昼）", unit:"回", tanka:13000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"助手", unit:"回", tanka:12000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"作業員", unit:"回", tanka:14000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"計数処理", unit:"回", tanka:10000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"軽作業員", unit:"回", tanka:11000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"TS", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"SR", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"HR", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"重機オペ", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン(2)", work:"BR", unit:"回", tanka:17000, memo:""},
+  {company:"株式会社ケンウン", work:"HR", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"人力", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"DT(夜)", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"DT(昼)", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"札幌ドーム(その他)", unit:"h", tanka:600, memo:""},
+  {company:"株式会社ケンウン", work:"札幌ドーム(OP)", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"DT運転手", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"捨場作業", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"BR", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"管理", unit:"h", tanka:600, memo:""},
+  {company:"株式会社ケンウン", work:"誘導(ケンウン)", unit:"h", tanka:600, memo:""},
+  {company:"株式会社ケンウン", work:"助手", unit:"h", tanka:600, memo:""},
+  {company:"株式会社ケンウン", work:"運搬", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"G", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"SR", unit:"h", tanka:800, memo:""},
+  {company:"株式会社ケンウン", work:"TS", unit:"h", tanka:800, memo:""},
+  {company:"リモデル", work:"助手", unit:"回", tanka:13000, memo:""},
+  {company:"リモデル", work:"TS", unit:"回", tanka:24000, memo:""}
+]; }
+// 外注会社（警備・ダンプ・下請け等）。会社×区分（職種）ごとに 基本単価＋保障時間＋時間外(円/h)。
+// タウン警備は Salesforce「[02]原価単価一覧（タウン警備株式会社）」の4区分を反映。
+function seedGaichu(){ return [
+  {name:'タウン警備', type:'警備', kubun:'交通誘導員 B (昼)', unit:'回', tanka:23200, hoshou:8, otTanka:3624, memo:''},
+  {name:'タウン警備', type:'警備', kubun:'交通誘導員 A (昼)', unit:'回', tanka:25700, hoshou:8, otTanka:4014, memo:''},
+  {name:'タウン警備', type:'警備', kubun:'交通誘導員 B (夜)', unit:'回', tanka:29000, hoshou:8, otTanka:4530, memo:''},
+  {name:'タウン警備', type:'警備', kubun:'交通誘導員 A (夜)', unit:'回', tanka:32125, hoshou:8, otTanka:5018, memo:''}
+]; }
 function seedShoku(){
   var seen={}, out=[];
   (typeof ROSTER_FULL!=='undefined'?ROSTER_FULL:[]).forEach(function(r){ var s=r.role; if(!s||seen[s])return; seen[s]=1; out.push({name:s, kubun:'社員', tanka:roleTanka(s), memo:''}); });
@@ -681,14 +834,14 @@ const MDEFS=[
     {k:'company',label:'会社',w:150,list:'company'},{k:'kubun',label:'区分',w:80,sel:['社員','日額','下請け']},
     {k:'shoku',label:'職種',w:150,list:'shoku'},{k:'tanka',label:'単価',w:76,num:true},{k:'memo',label:'備考',w:140}]},
   {key:'company', title:'会社マスタ', ls:'jm_company', seed:seedCompany, cols:[
-    {k:'name',label:'会社名',w:260},{k:'abbr',label:'略称',w:110},{k:'kubun',label:'区分',w:100,sel:['自社','外注','下請け','企業体']},{k:'memo',label:'備考',w:160}]},
+    {k:'name',label:'会社名',w:260},{k:'abbr',label:'略称',w:110},{k:'kubun',label:'区分',w:100,sel:['自社','外注','下請け','企業体','警備']},{k:'memo',label:'備考',w:160}]},
   {key:'machine', title:'機械マスタ', ls:'jm_machine', seed:seedMachine, cols:[
     {k:'reg',label:'登録番号',w:130},{k:'kisyu',label:'機種',w:150},{k:'kubun',label:'車両区分',w:120,sel:['市貸与','官貸','自社','官貸・市貸与','借上']},
     {k:'area',label:'エリア',w:80,sel:['幹線','生活','歩道','横断','ペガス','']},{k:'driver',label:'既定運転手',w:110,list:'empnames'},
     {k:'seikyu',label:'請求先',w:110},{k:'place',label:'使用場所',w:150},{k:'memo',label:'備考',w:120}]},
   {key:'tanka', title:'単価マスタ', ls:'jm_tanka3', seed:seedTanka, cols:[
     {k:'company',label:'会社',w:170,list:'company'},{k:'work',label:'作業内容',w:200,list:'shoku'},
-    {k:'unit',label:'単位',w:90,sel:['回','日','時給']},{k:'tanka',label:'単価',w:100,num:true},{k:'memo',label:'備考',w:170}]},
+    {k:'unit',label:'単位',w:90,sel:['回','日','時給','h','人']},{k:'tanka',label:'単価',w:100,num:true},{k:'memo',label:'備考',w:170}]},
   {key:'shoku', title:'職種マスタ', ls:'jm_shoku', seed:seedShoku, cols:[
     {k:'name',label:'職種',w:200},{k:'kubun',label:'標準区分',w:90,sel:['社員','日額','下請け']},{k:'tanka',label:'既定単価',w:90,num:true},{k:'memo',label:'備考',w:160}]},
   {key:'genba', title:'土木現場マスタ', ls:'jm_genba', seed:seedGenba, cols:[
@@ -699,7 +852,16 @@ const MDEFS=[
     {k:'company',label:'会社',w:120,list:'company'},{k:'name',label:'氏名',w:110},
     {k:'keiyaku',label:'契約',w:80,sel:['月額','日額','なし']},{k:'kingaku',label:'金額',w:100,num:true},
     {k:'from',label:'開始(年月)',w:90},{k:'to',label:'終了(年月)',w:90},
-    {k:'dayJob',label:'昼の職種',w:110,list:'shoku'},{k:'nightJob',label:'夜の職種',w:110,list:'shoku'},{k:'memo',label:'備考',w:120}]}
+    {k:'dayJob',label:'昼の職種',w:110,list:'shoku'},{k:'nightJob',label:'夜の職種',w:110,list:'shoku'},{k:'memo',label:'備考',w:120}]},
+  {key:'gaichu', title:'外注会社マスタ', ls:'jm_gaichu2', seed:seedGaichu, cols:[
+    {k:'name',label:'会社名',w:150,list:'company'},
+    {k:'type',label:'種別',w:80,sel:['警備','ダンプ','下請け','その他']},
+    {k:'kubun',label:'区分（職種）',w:160},
+    {k:'unit',label:'単位',w:80,sel:['回','人日','台日','日','時間','式']},
+    {k:'tanka',label:'基本単価',w:96,num:true},
+    {k:'hoshou',label:'保障時間(h)',w:90,num:true},
+    {k:'otTanka',label:'時間外(円/h)',w:100,num:true},
+    {k:'memo',label:'備考',w:150}]}
 ];
 let curMaster='emp';
 let MD={};
@@ -771,14 +933,17 @@ function mExportCsv(){
 /* ========= 支給計算（会社別ルール） ========= */
 const LS_WLOG='josetsu_wlog_v1';
 // 旧職種名 → 新職種名
-const JOBALIAS={'雪捨場誘導':'誘導','SR誘導':'誘導','SR誘導(誘導車)':'誘導(誘導車)','誘導（誘導車）':'誘導(誘導車)','作業':'作業員','雪捨場作業(水まき)':'作業員','雪捨場作業（水まき）':'作業員','SR':'OP','HR':'OP'};
+// 旧職種名・表記ゆれ → 新職種名（Salesforce単価マスタの職種に寄せる）
+// 借上車は Salesforce では「誘導車」(2,000円/回の別行)。旧「誘導(誘導車)」等は誘導車に寄せる。
+const JOBALIAS={'雪捨場誘導':'雪捨場誘導他','SR誘導':'誘導（夜）','SR誘導(誘導車)':'誘導車','誘導（誘導車）':'誘導車','誘導(誘導車)':'誘導車','誘導':'誘導（夜）','作業':'作業員','雪捨場作業(水まき)':'作業員','雪捨場作業（水まき）':'作業員','SR':'OP','HR':'OP'};
+const LEASE_JOBS={'誘導車':1};   // 借上として別途加算する職種（積み上げ・回数に入れない）
 function aliasJob(j){ return JOBALIAS[j]||j; }
 let WLOG=(function(){ try{ return JSON.parse(localStorage.getItem(LS_WLOG)||'[]'); }catch(e){ return []; } })();
 function saveWlog(){ try{ localStorage.setItem(LS_WLOG, JSON.stringify(WLOG)); }catch(e){} pushKey('wlog', toGasWlog); }
 function curShikyuCompany(){ var e=document.getElementById('sk-company'); return e?e.value:''; }
 function curShikyuMonth(){ var e=document.getElementById('sk-month'); return e?e.value:''; }
 function tankaForCompany(company){ var m={}; (MD.tanka||[]).forEach(function(r){ if(r.company===company&&r.work){ m[aliasJob(r.work)]=Number(r.tanka)||0; } }); return m; }
-function jobOptions(company){ var m=tankaForCompany(company); var ks=Object.keys(m); if(!ks.length) ks=['OP','誘導','誘導(誘導車)','作業員','助手']; return ks; }
+function jobOptions(company){ var m=tankaForCompany(company); var ks=Object.keys(m); if(!ks.length) ks=['OP','誘導（昼）','誘導（夜）','誘導車','作業員','助手']; return ks; }
 function findContract(company,name,month){
   return (MD.contract||[]).find(function(c){ return c.company===company&&c.name===name&&c.keiyaku!=='なし'&&(!c.from||month>=c.from)&&(!c.to||month<=c.to); });
 }
@@ -818,12 +983,12 @@ function seedWlogDemo(){
   var comp=curShikyuCompany(), mo=curShikyuMonth()||'2026-12';
   if(comp!=='剛建'){ alert('サンプルは剛建用です。会社を剛建にして試してください。'); return; }
   var demo=[
-    // 佐々木翔太：月額520,000。昼=誘導 夜=OP を数回（積み上げが月額に届かない例）
-    ['佐々木翔太','昼','誘導'],['佐々木翔太','夜','OP'],['佐々木翔太','夜','OP'],['佐々木翔太','昼','誘導'],['佐々木翔太','夜','OP'],
+    // 佐々木翔太：月額520,000。昼=誘導（昼） 夜=OP を数回（積み上げが月額に届かない例）
+    ['佐々木翔太','昼','誘導（昼）'],['佐々木翔太','夜','OP'],['佐々木翔太','夜','OP'],['佐々木翔太','昼','誘導（昼）'],['佐々木翔太','夜','OP'],
     // 佐々木聖哉：日額20,500。誘導を5回（日額×5）
-    ['佐々木聖哉','夜','誘導'],['佐々木聖哉','夜','誘導'],['佐々木聖哉','昼','誘導'],['佐々木聖哉','夜','誘導'],['佐々木聖哉','夜','誘導'],
-    // 契約なしの田中：OPを積み上げのみ、誘導(誘導車)で借上加算の例
-    ['田中一郎','夜','OP'],['田中一郎','夜','OP'],['田中一郎','夜','誘導(誘導車)']
+    ['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','昼','誘導（昼）'],['佐々木聖哉','夜','誘導（夜）'],['佐々木聖哉','夜','誘導（夜）'],
+    // 契約なしの田中：OPを積み上げ、誘導（夜）＋誘導車で借上2,000加算の例
+    ['田中一郎','夜','OP'],['田中一郎','夜','OP'],['田中一郎','夜','誘導（夜）'],['田中一郎','夜','誘導車']
   ];
   var d=1;
   demo.forEach(function(a){ WLOG.push({company:'剛建', 日付:mo+'-'+pad(((d++)%27)+1), name:a[0], yoru:a[1], job:a[2]}); });
@@ -837,9 +1002,9 @@ function calcShikyu(company, month){
     if(!w.name) return;
     var g=byName[w.name]||(byName[w.name]={name:w.name,hiru:0,yoru:0,shifts:0,accum:0,lease:0});
     var job=aliasJob(w.job);
+    if(LEASE_JOBS[job]){ g.lease += (tanka[job]||2000); return; }  // 借上車＝別途加算（回数・積み上げに含めない）
     g.shifts++; if(w.yoru==='夜') g.yoru++; else g.hiru++;
     g.accum += (tanka[job]||0);
-    if(job==='誘導(誘導車)') g.lease += 2000;
   });
   (MD.contract||[]).forEach(function(c){
     if(c.company!==company||c.keiyaku==='なし') return;
@@ -1669,6 +1834,183 @@ function renderGiyu(){
     + '<tr><th class="c-place">使用場所</th><th class="c-no">番号</th><th>機種</th><th class="c-reg">登録番号</th><th class="c-out">出動</th><th class="c-fuel">給油量</th><th class="c-seikyu">請求先</th><th>備考</th></tr>'
     + body + '</table>'
     + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（GPS実績と一致した機械）。給油量は手書き/入力欄です。</div>';
+}
+
+/* ========= 外注・請求付け合わせ ========= */
+let NISSHI=[];                                   // 捨場日誌（タウン警備の元データ。syncFromGASで取得）
+const LS_GJ='josetsu_gj_v1';
+let GJ=(function(){ try{ return JSON.parse(localStorage.getItem(LS_GJ)||'[]'); }catch(e){ return []; } })();
+const LS_SEIKYU='josetsu_seikyu_v1';
+let SEIKYU=(function(){ try{ return JSON.parse(localStorage.getItem(LS_SEIKYU)||'[]'); }catch(e){ return []; } })();
+let gcOpenCompany='';
+
+function fromGasGj(r){ return {date:normDate(r.date),company:r.company,kubun:r.kubun||'',genba:r.genba,qty:r.qty,hours:r.hours,memo:r.memo,src:r.src||'手入力'}; }
+function toGasGj(){ return GJ.map(function(r){ return {date:r.date,company:r.company,kubun:r.kubun||'',genba:r.genba,qty:r.qty,hours:r.hours,memo:r.memo,src:r.src||'手入力'}; }); }
+function fromGasSeikyu(r){ return {company:r.company,month:r.month,amount:r.amount,memo:r.memo}; }
+function toGasSeikyu(){ return SEIKYU.map(function(r){ return {company:r.company,month:r.month,amount:r.amount,memo:r.memo}; }); }
+function saveGj(){ try{ localStorage.setItem(LS_GJ,JSON.stringify(GJ)); }catch(e){} pushKey('gaichujisseki', toGasGj); }
+function saveSeikyu(){ try{ localStorage.setItem(LS_SEIKYU,JSON.stringify(SEIKYU)); }catch(e){} pushKey('seikyu', toGasSeikyu); }
+
+// 会社の種別（最初に見つかった区分の種別）
+function gaichuType(company){ var r=(MD.gaichu||[]).find(function(x){ return x.name===company; }); return r?r.type:''; }
+// 会社の区分一覧
+function gaichuKubunList(company){ return (MD.gaichu||[]).filter(function(x){ return x.name===company; }).map(function(x){ return x.kubun||''; }); }
+// 会社×区分 の単価行（区分が空で1行だけならそれを使う）
+function gaichuRate(company,kubun){
+  var rows=(MD.gaichu||[]).filter(function(x){ return x.name===company; });
+  if(!rows.length) return null;
+  var hit=rows.find(function(x){ return (x.kubun||'')===(kubun||''); });
+  if(hit) return hit;
+  if(rows.length===1) return rows[0];      // 区分が1つだけなら区分指定なしでもOK
+  return null;                              // 複数区分あるのに区分未指定 → 単価不明
+}
+function calcAmt(m,qty,hours){
+  qty=Number(qty)||0; hours=Number(hours)||0;
+  if(!m || m.tanka==='' || m.tanka==null) return {base:0,ot:0,total:0,nopr:true};
+  var tanka=Number(m.tanka)||0, th=Number(m.hoshou)||0, ot=Number(m.otTanka)||0, base, otAmt=0;
+  if(m.unit==='時間'){ base=qty*hours*tanka; }
+  else { base=qty*tanka; if(th>0&&hours>th&&ot>0){ otAmt=qty*(hours-th)*ot; } }
+  return {base:base, ot:otAmt, total:base+otAmt, nopr:(tanka===0)};
+}
+function yen(n){ return (Math.round(Number(n)||0)).toLocaleString('ja-JP'); }
+
+// 対象月の全実績（警備=捨場日誌から自動／その他=手入力）を会社ごとに
+function gcRecords(month){
+  var out=[];
+  (NISSHI||[]).forEach(function(r){
+    var c=r.townkeibiKaisha||'', n=Number(r.townkeibi)||0, dt=normDate(r.date);
+    if(c && n>0 && dt.slice(0,7)===month){
+      out.push({date:dt, company:c, kubun:r.townkeibiKubun||'', genba:r.basho||'', qty:n, hours:r.townkeibiHours||'', memo:'', src:'捨場日誌', ro:true});
+    }
+  });
+  (GJ||[]).forEach(function(r,i){
+    var dt=normDate(r.date);
+    if(dt.slice(0,7)===month){ out.push({date:dt, company:r.company, kubun:r.kubun||'', genba:r.genba||'', qty:r.qty, hours:r.hours||'', memo:r.memo||'', src:r.src||'手入力', gjIndex:i}); }
+  });
+  return out;
+}
+function seikyuGet(company,month){ var f=SEIKYU.find(function(s){ return s.company===company&&s.month===month; }); return f?f.amount:''; }
+function seikyuSet(company,month,amount){
+  var f=SEIKYU.find(function(s){ return s.company===company&&s.month===month; });
+  if(amount===''||amount==null){ if(f) SEIKYU=SEIKYU.filter(function(s){ return !(s.company===company&&s.month===month); }); }
+  else if(f){ f.amount=amount; } else { SEIKYU.push({company:company,month:month,amount:amount,memo:''}); }
+  saveSeikyu();
+}
+
+function initGaichu(){
+  MDEFS.forEach(function(d){ if(!MD[d.key]) MD[d.key]=mLoad(d); });
+  var mo=document.getElementById('gc-month'); if(mo&&!mo.value){ var d=new Date(); mo.value=d.getFullYear()+'-'+pad(d.getMonth()+1); }
+  var dt=document.getElementById('gj-date'); if(dt&&!dt.value){ var d2=new Date(); dt.value=d2.getFullYear()+'-'+pad(d2.getMonth()+1)+'-'+pad(d2.getDate()); }
+  var sel=document.getElementById('gj-company');
+  if(sel){ var cur=sel.value; var names=[],sn={}; (MD.gaichu||[]).forEach(function(r){ if(r.name&&!sn[r.name]){sn[r.name]=1;names.push(r.name);} }); sel.innerHTML=names.map(function(n){ return '<option>'+esc(n)+'</option>'; }).join(''); if(cur&&sn[cur]) sel.value=cur; }
+  gjFillKubun();
+  renderGaichu();
+}
+// 選択中の会社の区分で gj-kubun を埋める
+function gjFillKubun(){
+  var sel=document.getElementById('gj-kubun'); if(!sel) return;
+  var c=(document.getElementById('gj-company')||{}).value||'';
+  var ks=gaichuKubunList(c).filter(function(x){ return x!==''; });
+  sel.innerHTML='<option value="">（区分なし）</option>'+ks.map(function(k){ return '<option>'+esc(k)+'</option>'; }).join('');
+}
+function renderGaichu(){
+  var month=(document.getElementById('gc-month')||{}).value||'';
+  var lab=document.getElementById('gc-month-label'); if(lab) lab.textContent=month||'—';
+  var recs=gcRecords(month);
+  // 会社ごとに集計（マスタ登録会社は0件でも表示）
+  var companies=[]; var seen={};
+  (MD.gaichu||[]).forEach(function(r){ if(r.name&&!seen[r.name]){ seen[r.name]=1; companies.push(r.name); } });
+  recs.forEach(function(r){ if(r.company&&!seen[r.company]){ seen[r.company]=1; companies.push(r.company); } });
+  var host=document.getElementById('gc-summary');
+  if(!companies.length){ host.innerHTML='<div class="empty">外注会社マスタに会社を登録してください（マスタ → 外注会社マスタ）。</div>'; gcCloseDetail(); return; }
+  var html='<table><tr><th>会社</th><th>種別</th><th class="right">件数</th><th class="right">数量計</th><th class="right">想定金額</th><th class="right">請求額</th><th class="right">差額</th><th></th></tr>';
+  var anyNopr=false;
+  companies.forEach(function(c){
+    var rs=recs.filter(function(r){ return r.company===c; });
+    var soutei=0, qsum=0, nopr=false;
+    rs.forEach(function(r){ var a=calcAmt(gaichuRate(c,r.kubun),r.qty,r.hours); soutei+=a.total; qsum+=Number(r.qty)||0; if(a.nopr&&(Number(r.qty)||0)>0) nopr=true; });
+    if(nopr) anyNopr=true;
+    var seik=seikyuGet(c,month); var sa=(seik===''?'':(Number(seik)-soutei));
+    var saCell = seik===''? '<span class="muted">—</span>' : ('<b>'+yen(sa)+'</b>');
+    var saPill = seik===''? '' : (Math.abs(sa)<1?' <span class="pill ok">一致</span>':(sa>0?' <span class="pill warn">請求多</span>':' <span class="pill warn">請求少</span>'));
+    html+='<tr style="cursor:pointer" onclick="gcOpenDetail(\''+esc(c).replace(/'/g,"\\'")+'\')">'
+      +'<td><b>'+esc(c)+'</b></td>'
+      +'<td>'+esc(gaichuType(c))+(nopr?' <span class="pill warn">単価未設定</span>':'')+'</td>'
+      +'<td class="right mono">'+rs.length+'</td>'
+      +'<td class="right mono">'+(qsum||'')+'</td>'
+      +'<td class="right mono">'+yen(soutei)+'</td>'
+      +'<td class="right mono">'+(seik===''?'—':yen(seik))+'</td>'
+      +'<td class="right mono">'+saCell+saPill+'</td>'
+      +'<td class="right"><button class="btn sec xs" onclick="event.stopPropagation();gcOpenDetail(\''+esc(c).replace(/'/g,"\\'")+'\')">明細 ▶</button></td></tr>';
+  });
+  html+='</table>';
+  if(anyNopr) html+='<div class="note" style="color:#b4231b;margin-top:6px">※「単価未設定」は、マスタ → 外注会社マスタ に該当の会社×区分の単価が無い（または区分が未選択）状態です。区分を選ぶか単価を登録すると想定金額が計算されます。</div>';
+  host.innerHTML=html;
+  gjRender();
+  if(gcOpenCompany) gcOpenDetail(gcOpenCompany); // 開いていれば更新
+}
+function gcOpenDetail(company){
+  gcOpenCompany=company;
+  var month=(document.getElementById('gc-month')||{}).value||'';
+  var recs=gcRecords(month).filter(function(r){ return r.company===company; });
+  recs.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+  document.getElementById('gc-detail-card').style.display='';
+  document.getElementById('gc-detail-title').textContent=company+'　明細（'+month+'）';
+  var soutei=0;
+  var html='<table><tr><th>日付</th><th>区分</th><th>現場</th><th class="right">数量</th><th class="right">時間</th><th class="right">基本</th><th class="right">時間外</th><th class="right">想定金額</th><th>由来</th><th></th></tr>';
+  if(!recs.length){ html+='<tr><td colspan="10" class="muted" style="text-align:center;padding:16px">この月の記録はありません。</td></tr>'; }
+  recs.forEach(function(r){
+    var rate=gaichuRate(company,r.kubun); var a=calcAmt(rate,r.qty,r.hours); soutei+=a.total;
+    var kubunCell = esc(r.kubun||'')+((!rate&&(Number(r.qty)||0)>0)?' <span class="pill warn">単価なし</span>':'');
+    html+='<tr><td class="mono">'+esc(r.date)+'</td><td>'+kubunCell+'</td><td>'+esc(r.genba)+'</td>'
+      +'<td class="right mono">'+esc(r.qty)+'</td><td class="right mono">'+esc(r.hours||'')+'</td>'
+      +'<td class="right mono">'+yen(a.base)+'</td><td class="right mono">'+(a.ot?yen(a.ot):'')+'</td>'
+      +'<td class="right mono"><b>'+yen(a.total)+'</b></td>'
+      +'<td>'+esc(r.src)+(r.memo?'<br><span class="muted" style="font-size:11px">'+esc(r.memo)+'</span>':'')+'</td>'
+      +'<td class="right">'+(r.ro?'<span class="muted" style="font-size:11px">自動</span>':'<button class="btn sec xs" onclick="gjDel('+r.gjIndex+')">削除</button>')+'</td></tr>';
+  });
+  html+='<tr><td colspan="7" class="right"><b>想定合計</b></td><td class="right mono"><b>'+yen(soutei)+'</b></td><td colspan="2"></td></tr>';
+  html+='</table>';
+  document.getElementById('gc-detail').innerHTML=html;
+  document.getElementById('gc-soutei').textContent=yen(soutei);
+  var seik=seikyuGet(company,month);
+  document.getElementById('gc-seikyu').value=(seik===''?'':seik);
+  gcUpdateSagaku(soutei, seik);
+}
+function gcUpdateSagaku(soutei, seik){
+  var el=document.getElementById('gc-sagaku'), pill=document.getElementById('gc-sagaku-pill');
+  if(seik===''||seik==null){ el.textContent='—'; pill.innerHTML=''; return; }
+  var sa=Number(seik)-Number(soutei); el.textContent=yen(sa);
+  pill.innerHTML = Math.abs(sa)<1?'<span class="pill ok">一致</span>':(sa>0?'<span class="pill warn">請求が多い</span>':'<span class="pill warn">請求が少ない</span>');
+}
+function gcSeikyuChanged(){
+  if(!gcOpenCompany) return;
+  var month=(document.getElementById('gc-month')||{}).value||'';
+  var v=(document.getElementById('gc-seikyu').value||'').replace(/[^\d.-]/g,'');
+  seikyuSet(gcOpenCompany, month, v===''?'':Number(v));
+  var soutei=Number((document.getElementById('gc-soutei').textContent||'0').replace(/[^\d.-]/g,''))||0;
+  gcUpdateSagaku(soutei, v===''?'':Number(v));
+  renderGaichu();
+}
+function gcCloseDetail(){ gcOpenCompany=''; var c=document.getElementById('gc-detail-card'); if(c) c.style.display='none'; }
+function gjAdd(){
+  var company=(document.getElementById('gj-company')||{}).value||'';
+  var date=(document.getElementById('gj-date')||{}).value||'';
+  if(!company||!date){ alert('会社と日付は必須です。'); return; }
+  GJ.push({date:date, company:company, kubun:(document.getElementById('gj-kubun')||{}).value||'', genba:document.getElementById('gj-genba').value, qty:document.getElementById('gj-qty').value, hours:document.getElementById('gj-hours').value, memo:document.getElementById('gj-memo').value, src:'手入力'});
+  saveGj();
+  ['gj-genba','gj-qty','gj-hours','gj-memo'].forEach(function(id){ document.getElementById(id).value=''; });
+  renderGaichu();
+}
+function gjDel(i){ if(i==null||i<0) return; GJ.splice(i,1); saveGj(); renderGaichu(); }
+function gjRender(){
+  var host=document.getElementById('gj-list'); if(!host) return;
+  if(!GJ.length){ host.innerHTML='<div class="muted" style="font-size:12px">手入力の外注実績はまだありません。</div>'; return; }
+  var rows=GJ.map(function(r,i){ return {r:r,i:i}; }).sort(function(a,b){ return String(b.r.date).localeCompare(String(a.r.date)); });
+  var html='<table><tr><th>日付</th><th>会社</th><th>区分</th><th>現場</th><th class="right">数量</th><th class="right">時間</th><th>メモ</th><th></th></tr>';
+  rows.forEach(function(o){ var r=o.r; html+='<tr><td class="mono">'+esc(r.date)+'</td><td>'+esc(r.company)+'</td><td>'+esc(r.kubun||'')+'</td><td>'+esc(r.genba||'')+'</td><td class="right mono">'+esc(r.qty||'')+'</td><td class="right mono">'+esc(r.hours||'')+'</td><td>'+esc(r.memo||'')+'</td><td class="right"><button class="btn sec xs" onclick="gjDel('+o.i+')">削除</button></td></tr>'; });
+  html+='</table>';
+  host.innerHTML=html;
 }
 
 /* ========= ログイン（Googleアカウント＋許可メール） ========= */
