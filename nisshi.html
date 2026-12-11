@@ -154,7 +154,7 @@ const STEBA={
     sagyou:['雪処理ステージ作り','雪かき上げ','場内整備'],
     emp:['丸一雅史','大野弘二','石岡伸也'],                               // 従業員の時間（社員）
     sub:['佐々木翔太','佐々木聖哉','川上裕也','山谷獅王翔','佐々木蓮斗'] },  // 作業員の日数（下請け）
-  'もみじ台南捨場':{ basho:'もみじ台南雪堆積場', full:false, sagyou:[], emp:[], sub:[] }
+  'もみじ台南捨場':{ basho:'もみじ台南雪堆積場', full:false, sagyou:[], emp:['三木'], sub:[] }
 };
 const KEIBI_KAISHA=['タウン警備'];   // 警備会社（増えたらここに追加）
 const KEIBI_KUBUN=['交通誘導員 A (昼)','交通誘導員 A (夜)','交通誘導員 B (昼)','交通誘導員 B (夜)'];  // タウン警備の区分（管理側マスタと同じ文言）
@@ -173,17 +173,30 @@ async function gasReadNisshi(key){ var u=GAS_URL+'?action=read&token='+encodeURI
 async function gasAppend(key,rows){ var r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({token:GAS_TOKEN,action:'append',key:key,rows:rows})}); return await r.json(); }
 
 /* ===== 画面構築 ===== */
+// URLの ?steba= で初期ステバを指定（例：nisshi.html?steba=tekuno / ?steba=momiji）
+function stebaFromUrl(){
+  try{ var m=location.search.match(/[?&]steba=([^&]+)/); if(!m) return null; var v=decodeURIComponent(m[1]);
+    if(STEBA[v]) return v;
+    var al={tekuno:'テクノ捨場',techno:'テクノ捨場',atsubetsu:'テクノ捨場','テクノ':'テクノ捨場',momiji:'もみじ台南捨場',momijidai:'もみじ台南捨場','もみじ台南':'もみじ台南捨場'};
+    return al[v]||al[v.toLowerCase()]||null;
+  }catch(e){ return null; }
+}
+const TOWNKEIBI_DEFAULT='タウン警備';
+const KUBUN_DEFAULT='交通誘導員 B (昼)';
 function fillForm(){
   document.getElementById('f-date').value=todayStr();
   document.getElementById('l-date').value=todayStr();
   var names=Object.keys(STEBA);
-  document.getElementById('f-steba').innerHTML=names.map(function(n,i){return '<label><input type="radio" name="steba" value="'+esc(n)+'"'+(i===0?' checked':'')+' onchange="applySteba(this.value)">'+esc(n)+'</label>';}).join('');
+  var init=stebaFromUrl()||names[0];
+  document.getElementById('f-steba').innerHTML=names.map(function(n){return '<label><input type="radio" name="steba" value="'+esc(n)+'"'+(n===init?' checked':'')+' onchange="applySteba(this.value)">'+esc(n)+'</label>';}).join('');
   document.getElementById('f-townkeibiKaisha').innerHTML='<option value="">（警備なし）</option>'+KEIBI_KAISHA.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
+  document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT;
   document.getElementById('f-townkeibiKubun').innerHTML='<option value="">（区分）</option>'+KEIBI_KUBUN.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
+  document.getElementById('f-townkeibiKubun').value=KUBUN_DEFAULT;
   function radios(host,name,arr){ document.getElementById(host).innerHTML=arr.map(function(v){return '<label><input type="radio" name="'+name+'" value="'+esc(v)+'">'+esc(v)+'</label>';}).join(''); }
   radios('f-tenki1','tenki1',TENKI); radios('f-setsuzoku','setsuzoku',SETSUZOKU); radios('f-tenki2','tenki2',TENKI);
   document.getElementById('dl-names').innerHTML=NAMES.map(function(n){return '<option value="'+esc(n)+'">';}).join('');
-  applySteba(names[0]);
+  applySteba(init);
 }
 function currentSteba(){ var el=document.querySelector('input[name="steba"]:checked'); return el?el.value:Object.keys(STEBA)[0]; }
 // ステバ切替：捨場名・項目の表示/非表示・作業チェック・デフォルト作業員を切り替える
@@ -238,6 +251,7 @@ async function saveNisshi(){
       // フォームを軽くリセット（日付・捨場は残す）
       ['f-sagyouOther','f-memo','f-hanin','f-nenryo','f-townkeibi','f-townkeibiHours'].forEach(function(id){document.getElementById(id).value='';});
       document.querySelectorAll('input[name="tenki1"]:checked, input[name="tenki2"]:checked, input[name="setsuzoku"]:checked').forEach(function(i){i.checked=false;});
+      document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT; document.getElementById('f-townkeibiKubun').value=KUBUN_DEFAULT;
       applySteba(currentSteba());   // 作業チェック・デフォルト作業員を再セット
     } else { saveMsg('保存に失敗しました。通信環境・パスワードを確認してください。','#b4231b'); setSync('エラー','#f3c0c0'); }
   }catch(e){ saveMsg('保存に失敗しました：'+e.message,'#b4231b'); setSync('エラー','#f3c0c0'); }
