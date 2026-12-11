@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>除排雪管理システム</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root{--accent:#1f3b63;--accent2:#2a68c4;--line:#d6dde6;--muted:#64717f;--bad:#c0271c;--ok:#1a7f37;}
   *{box-sizing:border-box}
@@ -91,6 +92,13 @@
   .gas-chip[data-st="ok"],.gas-chip[data-st="saved"]{background:#e8f0e6;color:#2f6b2a}
   .gas-chip[data-st="loading"],.gas-chip[data-st="saving"]{background:#fff3df;color:#9a6a12}
   .gas-chip[data-st="err"]{background:#fde8e8;color:#b4231b}
+  #lock{position:fixed;inset:0;background:#1f3550;display:flex;align-items:center;justify-content:center;z-index:9999}
+  .lock-box{background:#fff;border-radius:12px;padding:28px 32px;width:300px;max-width:84vw;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+  .lock-title{font-size:18px;font-weight:800;color:#1f4e79}
+  .lock-sub{font-size:13px;color:#51607a;margin:6px 0 14px}
+  .lock-box input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font-size:15px;margin-bottom:12px;box-sizing:border-box}
+  .lock-box .btn{width:100%}
+  .lock-msg{color:#b4231b;font-size:12px;margin-top:8px;min-height:14px}
   #master-host table td input.in,#master-host table td select.in{min-width:60px}
   .tpl-row.pink{background:#ffe3ef}
   .tpl-role{color:var(--muted);min-width:62px;font-size:11px}
@@ -149,6 +157,14 @@
 </style>
 </head>
 <body>
+<div id="lock">
+  <div class="lock-box">
+    <div class="lock-title">❄ 除排雪管理システム</div>
+    <div class="lock-sub">Googleアカウントでログインしてください</div>
+    <div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div>
+    <div id="lock-msg" class="lock-msg"></div>
+  </div>
+</div>
 <header>
   <h1>❄ 除排雪管理システム</h1>
   <span class="sub">運行実績・日報・手当の管理（プロトタイプ）</span>
@@ -443,13 +459,18 @@ function saveMaster(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(MASTER))
 /* ========= スプレッドシート連携（GAS Webアプリ） ========= */
 const GAS_URL='https://script.google.com/macros/s/AKfycbxNBJTyPBCu4amoTX9elH1kE7iLe4-FyrTK9BwoVvEiquYcIb9xXD49NpoQ70WxQPD3/exec';
 const GAS_TOKEN='kenun-haisetsu-2026';
+// Google Cloud で作成した OAuth クライアントID（…apps.googleusercontent.com）をここに貼る
+const GOOGLE_CLIENT_ID='967373166312-01m6hjr8pjooh7ssbp7a2o39hf6b9au2.apps.googleusercontent.com';
+let ID_TOKEN='';   // Googleサインインで得たIDトークン
 function setGasStatus(s,msg){
   var el=document.getElementById('gas-status'); if(!el) return;
   var m={loading:'☁ 同期中…',ok:'☁ 同期済み',err:'⚠ 同期エラー（ローカル表示）',saving:'☁ 保存中…',saved:'☁ 保存しました'};
   el.textContent=msg||m[s]||''; el.setAttribute('data-st',s);
 }
-async function gasGet(params){ var u=GAS_URL+'?'+Object.keys(params).map(function(k){return k+'='+encodeURIComponent(params[k]);}).join('&'); var r=await fetch(u); return await r.json(); }
-async function gasPost(payload){ var r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify(payload)}); return await r.json(); }
+async function gasGet(params){ if(ID_TOKEN&&!params.idtoken) params.idtoken=ID_TOKEN; var u=GAS_URL+'?'+Object.keys(params).map(function(k){return k+'='+encodeURIComponent(params[k]);}).join('&'); var r=await fetch(u); return await r.json(); }
+async function gasPost(payload){ if(ID_TOKEN&&!payload.idtoken) payload.idtoken=ID_TOKEN; var r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify(payload)}); return await r.json(); }
+// 認証切れ（許可外/期限切れ）を検知したら再ログインへ
+function handleAuth(res){ if(res&&res.ok===false&&res.auth===false){ ID_TOKEN=''; try{sessionStorage.removeItem('kanri_idtoken');}catch(e){} showSignIn('セッションが切れました。もう一度ログインしてください。'); return true; } return false; }
 async function gasReadAll(){ return gasGet({action:'readAll',token:GAS_TOKEN}); }
 async function gasWrite(key,rows){ return gasPost({token:GAS_TOKEN,action:'write',key:key,rows:rows}); }
 async function gasAppend(key,rows){ return gasPost({token:GAS_TOKEN,action:'append',key:key,rows:rows}); }
@@ -494,6 +515,7 @@ async function syncFromGAS(){
   setGasStatus('loading'); _gasSyncing=true;
   try{
     var res=await gasReadAll();
+    if(handleAuth(res)){ _gasSyncing=false; return false; }
     if(!res||!res.ok){ setGasStatus('err'); _gasSyncing=false; return false; }
     var d=res.data||{};
     ['emp','company','machine','tanka','shoku','genba','pattern','contract'].forEach(function(k){ if(d[k]){ MD[k]=d[k]; try{localStorage.setItem(mDef(k).ls, JSON.stringify(d[k]));}catch(e){} } });
@@ -1649,9 +1671,34 @@ function renderGiyu(){
     + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（GPS実績と一致した機械）。給油量は手書き/入力欄です。</div>';
 }
 
-renderHome();
-// 起動時にスプレッドシートから読み込む（失敗時はローカル表示のまま）
-syncFromGAS();
+/* ========= ログイン（Googleアカウント＋許可メール） ========= */
+function appStart(){ var l=document.getElementById('lock'); if(l) l.style.display='none'; renderHome(); syncFromGAS(); }
+function lockMsg(t){ var m=document.getElementById('lock-msg'); if(m) m.textContent=t||''; }
+var _gbtnRendered=false;
+function showSignIn(msg){
+  var l=document.getElementById('lock'); if(l) l.style.display='flex';
+  lockMsg(msg||'');
+  initGoogleAuth();
+}
+function initGoogleAuth(){
+  if(!(window.google&&google.accounts&&google.accounts.id)){ setTimeout(initGoogleAuth,300); return; }
+  google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID, callback:onGoogleCred, auto_select:false});
+  if(!_gbtnRendered){ google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_blue',size:'large',text:'signin_with',shape:'pill',width:250}); _gbtnRendered=true; }
+}
+function onGoogleCred(resp){
+  ID_TOKEN=resp.credential||''; try{ sessionStorage.setItem('kanri_idtoken',ID_TOKEN); }catch(e){}
+  lockMsg('確認中…');
+  gasGet({action:'whoami',idtoken:ID_TOKEN}).then(function(r){
+    if(r&&r.ok&&r.allowed){ appStart(); }
+    else { ID_TOKEN=''; try{sessionStorage.removeItem('kanri_idtoken');}catch(e){} lockMsg('このアカウント（'+((r&&r.email)||'')+'）は許可されていません。管理者に連絡してください。'); }
+  }).catch(function(){ lockMsg('認証に失敗しました。通信環境を確認してください。'); });
+}
+(function(){
+  try{ ID_TOKEN=sessionStorage.getItem('kanri_idtoken')||''; }catch(e){}
+  if(ID_TOKEN){
+    gasGet({action:'whoami',idtoken:ID_TOKEN}).then(function(r){ if(r&&r.ok&&r.allowed){ appStart(); } else { ID_TOKEN=''; showSignIn(); } }).catch(function(){ showSignIn(); });
+  } else { showSignIn(); }
+})();
 </script>
 </body>
 </html>
