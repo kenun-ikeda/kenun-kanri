@@ -147,14 +147,15 @@ const PAGE_PASSWORD='kenun-steba';   // ← この入力ページの合言葉。
 
 const TENKI=['晴','雪','曇','雨'];
 const SETSUZOKU=['のち','ときどき'];
+const REST_OPTS=['0','0.5','1','1.5'];   // 休憩時間の選択肢（既定1）
 // ステバごとの仕様（Salesforceの各ステバ登録フローに合わせる）
 // テクノ捨場＝天気・接続・作業・日搬入量・燃料ありのフル項目＋デフォルト作業員。もみじ台南＝日付＋タウン警備のみ、作業員は手入力。
 const STEBA={
-  'テクノ捨場':{ basho:'厚別地区雪堆積場', full:true,
+  'テクノ捨場':{ basho:'厚別地区雪堆積場', full:true, inputter:'荒川幸男',
     sagyou:['雪処理ステージ作り','雪かき上げ','場内整備'],
     emp:['丸一雅史','大野弘二','石岡伸也'],                               // 従業員の時間（社員）
     sub:['佐々木翔太','佐々木聖哉','川上裕也','山谷獅王翔','佐々木蓮斗'] },  // 作業員の日数（下請け）
-  'もみじ台南捨場':{ basho:'もみじ台南雪堆積場', full:false, sagyou:[], emp:['三木幸一'], sub:[] }
+  'もみじ台南捨場':{ basho:'もみじ台南雪堆積場', full:false, inputter:'富山和弘', sagyou:[], emp:['三木幸一'], sub:[] }
 };
 const KEIBI_KAISHA=['タウン警備'];   // 警備会社（増えたらここに追加）
 const KEIBI_KUBUN=['交通誘導員 A (昼)','交通誘導員 A (夜)','交通誘導員 B (昼)','交通誘導員 B (夜)'];  // タウン警備の区分（管理側マスタと同じ文言）
@@ -183,6 +184,7 @@ function stebaFromUrl(){
 }
 const TOWNKEIBI_DEFAULT='タウン警備';
 const KUBUN_DEFAULT='交通誘導員 B (昼)';
+const KEIBI_HOURS_DEFAULT='8';
 function fillForm(){
   document.getElementById('f-date').value=todayStr();
   document.getElementById('l-date').value=todayStr();
@@ -193,6 +195,7 @@ function fillForm(){
   document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT;
   document.getElementById('f-townkeibiKubun').innerHTML='<option value="">（区分）</option>'+KEIBI_KUBUN.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
   document.getElementById('f-townkeibiKubun').value=KUBUN_DEFAULT;
+  document.getElementById('f-townkeibiHours').value=KEIBI_HOURS_DEFAULT;
   function radios(host,name,arr){ document.getElementById(host).innerHTML=arr.map(function(v){return '<label><input type="radio" name="'+name+'" value="'+esc(v)+'">'+esc(v)+'</label>';}).join(''); }
   radios('f-tenki1','tenki1',TENKI); radios('f-setsuzoku','setsuzoku',SETSUZOKU); radios('f-tenki2','tenki2',TENKI);
   document.getElementById('dl-names').innerHTML=NAMES.map(function(n){return '<option value="'+esc(n)+'">';}).join('');
@@ -209,6 +212,7 @@ function applySteba(name){
   (s.emp||[]).forEach(function(n){ addWk(n,'社員'); });
   (s.sub||[]).forEach(function(n){ addWk(n,'下請け'); });
   if(!host.children.length){ addWk('','社員'); addWk('','社員'); }
+  document.getElementById('f-inputter').value = s.inputter||'';   // 入力者のデフォルト（ステバ別）
   document.getElementById('steba-note').textContent = s.full
     ? 'テクノ捨場：天気・接続・作業・日搬入量・燃料あり。デフォルトの作業員（社員3名・下請け5名）が入ります。不要な人は×で消せます。'
     : 'もみじ台南捨場：日付とタウン警備のみ。作業員は手入力で追加してください。';
@@ -220,7 +224,7 @@ function addWk(name,kind){
     +'<select class="wk-kind"><option'+(k==='社員'?' selected':'')+'>社員</option><option'+(k==='下請け'?' selected':'')+'>下請け</option></select>'
     +'<input type="time" class="wk-start" value="08:00">'
     +'<input type="time" class="wk-end" value="17:00">'
-    +'<input inputmode="decimal" class="wk-rest" value="1.0">'
+    +'<select class="wk-rest">'+REST_OPTS.map(function(v){return '<option'+(v==='1'?' selected':'')+'>'+v+'</option>';}).join('')+'</select>'
     +'<input inputmode="decimal" class="wk-ninku" value="1.0" style="text-align:right">'
     +'<button class="btn sec sm" onclick="this.parentNode.remove()">×</button>';
   document.getElementById('wk-list').appendChild(div);
@@ -249,9 +253,9 @@ async function saveNisshi(){
     if(r1&&r1.ok&&r2&&r2.ok){
       saveMsg('登録しました（'+date+' '+basho+' 作業員'+detail.length+'名）。','#2f6b2a'); setSync('保存しました','#cde8c6');
       // フォームを軽くリセット（日付・捨場は残す）
-      ['f-sagyouOther','f-memo','f-hanin','f-nenryo','f-townkeibi','f-townkeibiHours'].forEach(function(id){document.getElementById(id).value='';});
+      ['f-sagyouOther','f-memo','f-hanin','f-nenryo','f-townkeibi'].forEach(function(id){document.getElementById(id).value='';});
       document.querySelectorAll('input[name="tenki1"]:checked, input[name="tenki2"]:checked, input[name="setsuzoku"]:checked').forEach(function(i){i.checked=false;});
-      document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT; document.getElementById('f-townkeibiKubun').value=KUBUN_DEFAULT;
+      document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT; document.getElementById('f-townkeibiKubun').value=KUBUN_DEFAULT; document.getElementById('f-townkeibiHours').value=KEIBI_HOURS_DEFAULT;
       applySteba(currentSteba());   // 作業チェック・デフォルト作業員を再セット
     } else { saveMsg('保存に失敗しました。通信環境・パスワードを確認してください。','#b4231b'); setSync('エラー','#f3c0c0'); }
   }catch(e){ saveMsg('保存に失敗しました：'+e.message,'#b4231b'); setSync('エラー','#f3c0c0'); }
