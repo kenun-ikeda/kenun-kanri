@@ -126,7 +126,8 @@
   <!-- 一覧 -->
   <section id="tab-list" style="display:none">
     <div class="card">
-      <h2>一覧（日付を選ぶと、その日に誰が何時間働いたか）</h2>
+      <h2>一覧（捨場・日付を選ぶと、その日に誰が何時間働いたか）</h2>
+      <div class="radios steba-pick" id="l-steba" style="margin-bottom:12px"></div>
       <div class="row" style="margin-bottom:10px">
         <label>日付 <input type="date" class="in" id="l-date" style="width:170px" onchange="renderList()"></label>
         <button class="btn sec sm" onclick="loadList()">↻ 最新を取得</button>
@@ -191,6 +192,8 @@ function fillForm(){
   var names=Object.keys(STEBA);
   var init=stebaFromUrl()||names[0];
   document.getElementById('f-steba').innerHTML=names.map(function(n){return '<label><input type="radio" name="steba" value="'+esc(n)+'"'+(n===init?' checked':'')+' onchange="applySteba(this.value)">'+esc(n)+'</label>';}).join('');
+  var listNames=names.concat(['すべて']);
+  document.getElementById('l-steba').innerHTML=listNames.map(function(n){return '<label><input type="radio" name="lsteba" value="'+esc(n)+'"'+(n===init?' checked':'')+' onchange="renderList()">'+esc(n)+'</label>';}).join('');
   document.getElementById('f-townkeibiKaisha').innerHTML='<option value="">（警備なし）</option>'+KEIBI_KAISHA.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
   document.getElementById('f-townkeibiKaisha').value=TOWNKEIBI_DEFAULT;
   document.getElementById('f-townkeibiKubun').innerHTML='<option value="">（区分）</option>'+KEIBI_KUBUN.map(function(k){return '<option>'+esc(k)+'</option>';}).join('');
@@ -273,7 +276,9 @@ async function loadList(){
 function renderList(){
   var host=document.getElementById('list-body'); if(!host) return;
   var date=document.getElementById('l-date').value;
-  var rows=NISSAI.filter(function(r){ return String(r.date)===date; });
+  var lel=document.querySelector('input[name="lsteba"]:checked'); var ls=lel?lel.value:'すべて';
+  var bashoFilter=(ls && STEBA[ls]) ? STEBA[ls].basho : null;   // null＝すべて
+  var rows=NISSAI.filter(function(r){ return String(r.date)===date && (!bashoFilter || String(r.basho)===bashoFilter); });
   var cnt=document.getElementById('list-cnt'); if(cnt) cnt.textContent=rows.length?('作業員 '+rows.length+'件'):'';
   if(!rows.length){ host.innerHTML='<div class="empty">この日の記録はありません。（「↻ 最新を取得」を押してから日付を選んでください）</div>'; return; }
   // 作業員ごとに労働時間を合計
