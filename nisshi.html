@@ -129,7 +129,7 @@
       <h2>一覧（捨場・日付を選ぶと、その日に誰が何時間働いたか）</h2>
       <div class="radios steba-pick" id="l-steba" style="margin-bottom:12px"></div>
       <div class="row" style="margin-bottom:10px">
-        <label>日付 <input type="date" class="in" id="l-date" style="width:170px" onchange="renderList()"></label>
+        <label>月 <input type="month" class="in" id="l-month" style="width:170px" onchange="renderList()"></label>
         <button class="btn sec sm" onclick="loadList()">↻ 最新を取得</button>
         <span id="list-cnt" style="font-size:13px;color:#51607a"></span>
       </div>
@@ -188,7 +188,7 @@ const KUBUN_DEFAULT='交通誘導員 B (昼)';
 const KEIBI_HOURS_DEFAULT='8';
 function fillForm(){
   document.getElementById('f-date').value=todayStr();
-  document.getElementById('l-date').value=todayStr();
+  document.getElementById('l-month').value=todayStr().slice(0,7);
   var names=Object.keys(STEBA);
   var init=stebaFromUrl()||names[0];
   document.getElementById('f-steba').innerHTML=names.map(function(n){return '<label><input type="radio" name="steba" value="'+esc(n)+'"'+(n===init?' checked':'')+' onchange="applySteba(this.value)">'+esc(n)+'</label>';}).join('');
@@ -266,33 +266,58 @@ async function saveNisshi(){
 function saveMsg(t,c){ var m=document.getElementById('save-msg'); if(m){ m.textContent=t; m.style.color=c||'#51607a'; } }
 
 /* ===== 一覧（日付→作業員ごとの時間） ===== */
-let NISSAI=[];
+let NISSAI=[], NISHEAD=[];
 async function loadList(){
   setSync('読込中…');
-  try{ var r=await gasReadNisshi('nisshisai'); NISSAI=(r&&r.ok&&r.rows)?r.rows:[]; setSync('同期済み','#cde8c6'); }
-  catch(e){ NISSAI=[]; setSync('エラー','#f3c0c0'); }
+  try{
+    var r=await gasReadNisshi('nisshisai'); NISSAI=(r&&r.ok&&r.rows)?r.rows:[];
+    var h=await gasReadNisshi('nisshi'); NISHEAD=(h&&h.ok&&h.rows)?h.rows:[];
+    setSync('同期済み','#cde8c6');
+  }
+  catch(e){ NISSAI=[]; NISHEAD=[]; setSync('エラー','#f3c0c0'); }
   renderList();
 }
 function renderList(){
   var host=document.getElementById('list-body'); if(!host) return;
-  var date=document.getElementById('l-date').value;
+  var month=document.getElementById('l-month').value;
   var lel=document.querySelector('input[name="lsteba"]:checked'); var ls=lel?lel.value:'すべて';
   var bashoFilter=(ls && STEBA[ls]) ? STEBA[ls].basho : null;   // null＝すべて
-  var rows=NISSAI.filter(function(r){ return String(r.date)===date && (!bashoFilter || String(r.basho)===bashoFilter); });
-  var cnt=document.getElementById('list-cnt'); if(cnt) cnt.textContent=rows.length?('作業員 '+rows.length+'件'):'';
-  if(!rows.length){ host.innerHTML='<div class="empty">この日の記録はありません。（「↻ 最新を取得」を押してから日付を選んでください）</div>'; return; }
-  // 作業員ごとに労働時間を合計
-  var byName={};
-  rows.forEach(function(r){ var h=hmHours(r.start,r.end)-(Number(r.rest)||0); if(h<0)h=0; var k=r.worker; if(!byName[k]) byName[k]={name:k,hours:0,ninku:0,rows:[]}; byName[k].hours+=h; byName[k].ninku+=Number(r.ninku)||0; byName[k].rows.push(r); });
-  var html='<table><tr><th>作業員</th><th>捨場</th><th>開始</th><th>終了</th><th class="right">労働時間</th><th class="right">人工</th></tr>';
-  rows.sort(function(a,b){ return String(a.worker).localeCompare(String(b.worker),'ja'); }).forEach(function(r){
-    var h=hmHours(r.start,r.end)-(Number(r.rest)||0); if(h<0)h=0;
-    html+='<tr><td>'+esc(r.worker)+'</td><td>'+esc(r.basho)+'</td><td class="mono">'+esc(r.start)+'</td><td class="mono">'+esc(r.end)+'</td><td class="right mono">'+h.toFixed(1)+'h</td><td class="right mono">'+esc(r.ninku)+'</td></tr>';
+  var rows=NISSAI.filter(function(r){ return String(r.date).slice(0,7)===month && (!bashoFilter || String(r.basho)===bashoFilter); });
+  var cnt=document.getElementById('list-cnt'); if(cnt) cnt.textContent=rows.length?('明細 '+rows.length+'件'):'';
+  if(!rows.length){ host.innerHTML='<div class="empty">この月の記録はありません。（「↻ 最新を取得」を押してから月を選んでください）</div>'; return; }
+  // 日付ごとにグループ（作業員）
+  var byDate={}; rows.forEach(function(r){ var d=String(r.date); (byDate[d]=byDate[d]||[]).push(r); });
+  // タウン警備（日誌ヘッダー）だけの日も拾う
+  var heads=NISHEAD.filter(function(x){ return String(x.date).slice(0,7)===month && (!bashoFilter || String(x.basho)===bashoFilter); });
+  heads.forEach(function(x){ if(Number(x.townkeibi)>0 && !byDate[String(x.date)]) byDate[String(x.date)]=[]; });
+  var monthTotal={}, monthKeibi=0;
+  var html='';
+  Object.keys(byDate).sort().forEach(function(d){
+    var drows=byDate[d];
+    html+='<h3 style="margin:16px 0 6px;font-size:14px;border-bottom:2px solid var(--accent);padding-bottom:3px">'+esc(d)+'（作業員'+drows.length+'名）</h3>';
+    // タウン警備
+    var dh=heads.filter(function(x){ return String(x.date)===d; });
+    var tk=dh.reduce(function(s,x){ return s+(Number(x.townkeibi)||0); },0);
+    if(tk>0){
+      var det=dh.filter(function(x){return Number(x.townkeibi)>0;}).map(function(x){ return esc(x.townkeibiKaisha||'警備')+' '+esc(x.townkeibi)+'名'+(x.townkeibiKubun?'（'+esc(x.townkeibiKubun)+'）':'')+(x.townkeibiHours?' '+esc(x.townkeibiHours)+'h':''); }).join('／');
+      html+='<div style="font-size:13px;color:#1f4e79;background:#eef4fb;border-radius:6px;padding:5px 9px;margin:2px 0 6px"><b>タウン警備：'+tk+'名</b>　'+det+'</div>';
+      monthKeibi+=tk;
+    }
+    if(drows.length){
+      html+='<table><tr><th>作業員</th><th>捨場</th><th>種別</th><th>開始</th><th>終了</th><th class="right">労働時間</th><th class="right">回数</th></tr>';
+      drows.sort(function(a,b){ return String(a.worker).localeCompare(String(b.worker),'ja'); }).forEach(function(r){
+        var h=hmHours(r.start,r.end)-(Number(r.rest)||0); if(h<0)h=0;
+        html+='<tr><td>'+esc(r.worker)+'</td><td>'+esc(r.basho)+'</td><td>'+esc(r.kind||'')+'</td><td class="mono">'+esc(r.start||'')+'</td><td class="mono">'+esc(r.end||'')+'</td><td class="right mono">'+h.toFixed(1)+'h</td><td class="right mono">'+esc(r.ninku||'')+'</td></tr>';
+        var g=monthTotal[r.worker]=monthTotal[r.worker]||{hours:0,ninku:0}; g.hours+=h; g.ninku+=Number(r.ninku)||0;
+      });
+      html+='</table>';
+    }
   });
-  // 人別合計
-  var names=Object.keys(byName);
-  html+='</table><h2 style="margin-top:16px;font-size:14px">人別 合計（'+date+'）</h2><table><tr><th>作業員</th><th class="right">合計時間</th><th class="right">人工合計</th></tr>';
-  names.sort(function(a,b){return a.localeCompare(b,'ja');}).forEach(function(n){ var g=byName[n]; html+='<tr><td>'+esc(n)+'</td><td class="right mono">'+(Math.round(g.hours*10)/10).toFixed(1)+'h</td><td class="right mono">'+(Math.round(g.ninku*10)/10)+'</td></tr>'; });
+  // 月間 人別合計
+  var names=Object.keys(monthTotal).sort(function(a,b){return a.localeCompare(b,'ja');});
+  if(monthKeibi>0) html+='<div style="margin-top:18px;font-size:14px;color:#1f4e79"><b>月間 タウン警備 のべ '+monthKeibi+'名</b></div>';
+  html+='<h2 style="margin-top:14px;font-size:14px">月間 人別合計（'+month+'）</h2><table><tr><th>作業員</th><th class="right">合計時間</th><th class="right">回数合計</th></tr>';
+  names.forEach(function(n){ var g=monthTotal[n]; html+='<tr><td>'+esc(n)+'</td><td class="right mono">'+(Math.round(g.hours*10)/10).toFixed(1)+'h</td><td class="right mono">'+(Math.round(g.ninku*10)/10)+'</td></tr>'; });
   html+='</table>';
   host.innerHTML=html;
 }
