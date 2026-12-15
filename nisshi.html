@@ -111,7 +111,7 @@
 
     <div class="card">
       <h2>作業員</h2>
-      <p style="font-size:12px;color:#51607a;margin:0 0 8px">社員は時間（開始・終了・休憩）、下請けは回数（日数）を入力してください。テクノ捨場はデフォルトの作業員が入ります。</p>
+      <p style="font-size:12px;color:#51607a;margin:0 0 8px">社員・アルバイトは時間（開始・終了・休憩）、下請けは回数（日数）を入力してください。テクノ捨場はデフォルトの作業員が入ります。</p>
       <div class="wk-row wk-head"><div>作業員</div><div>種別</div><div>開始</div><div>終了</div><div>休憩</div><div>回数</div><div></div></div>
       <div id="wk-list"></div>
       <button class="btn sec sm" onclick="addWk()">＋ 作業員を追加</button>
@@ -148,6 +148,7 @@ const PAGE_PASSWORD='kenun5755';   // ← この入力ページの合言葉。�
 
 const TENKI=['晴','雪','曇','雨'];
 const SETSUZOKU=['のち','ときどき'];
+const KINDS=['社員','下請け','アルバイト'];   // 作業員の種別（管理アプリと同じ文言）
 const REST_OPTS=['0','0.5','1','1.5'];   // 休憩時間の選択肢（既定1）
 // ステバごとの仕様（Salesforceの各ステバ登録フローに合わせる）
 // テクノ捨場＝天気・接続・作業・日搬入量・燃料ありのフル項目＋デフォルト作業員。もみじ台南＝日付＋タウン警備のみ、作業員は手入力。
@@ -222,9 +223,9 @@ function applySteba(name){
 }
 function addWk(name,kind){
   var div=document.createElement('div'); div.className='wk-row';
-  var k=(kind==='下請け')?'下請け':'社員';
+  var k=KINDS.indexOf(kind)>=0?kind:'社員';
   div.innerHTML='<input list="dl-names" placeholder="氏名" class="wk-name" value="'+esc(name||'')+'">'
-    +'<select class="wk-kind"><option'+(k==='社員'?' selected':'')+'>社員</option><option'+(k==='下請け'?' selected':'')+'>下請け</option></select>'
+    +'<select class="wk-kind">'+KINDS.map(function(v){return '<option'+(v===k?' selected':'')+'>'+v+'</option>';}).join('')+'</select>'
     +'<input type="time" class="wk-start" value="08:00">'
     +'<input type="time" class="wk-end" value="17:00">'
     +'<select class="wk-rest">'+REST_OPTS.map(function(v){return '<option'+(v==='1'?' selected':'')+'>'+v+'</option>';}).join('')+'</select>'

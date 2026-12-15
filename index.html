@@ -233,7 +233,7 @@
 
     <div class="card" id="card-agg" style="display:none">
       <h2>② 集計プレビュー（運転手 × 作業基準日 × 昼夜）</h2>
-      <p class="hint"><b>運転手ごと</b>にまとめます（1人・1日・昼/夜＝1件。複数台に乗っても1件）。まずここで結果を確認し、左の<b>テンプレート照合</b>で<b>不足</b>や<b>仮登録</b>をチェック。おかしい行は下の「各データ」で直すと、ここへ自動反映します。出勤＝最も早い走行開始／終了＝最も遅い走行終了／労働時間＝その差（0.0hは自動除外）。金額は区分で切替：<b>社員＝時給×時間</b>／<b>日額＝単価×1出動</b>。</p>
+      <p class="hint"><b>運転手ごと</b>にまとめます（1人・1日・昼/夜＝1件。複数台に乗っても1件）。まずここで結果を確認し、左の<b>テンプレート照合</b>で<b>不足</b>や<b>仮登録</b>をチェック。おかしい行は下の「各データ」で直すと、ここへ自動反映します。出勤＝最も早い走行開始／終了＝最も遅い走行終了／労働時間＝その差（0.0hは自動除外）。金額は区分で切替：<b>社員＝時給×時間</b>／<b>日額＝単価×1出動</b>。単価は<b>単価マスタ（会社×作業内容）</b>から引き、会社・区分を変えると引き直します。</p>
       <div class="imp-split">
         <div class="imp-template" id="template-panel" style="display:none"></div>
         <div class="imp-cushion">
@@ -242,6 +242,7 @@
             <span class="pill" id="agg-cnt"></span>
             <span class="pill" id="agg-time"></span>
             <span class="pill" id="agg-money"></span>
+            <span class="pill warn" id="agg-miss" style="display:none"></span>
             <div class="spacer"></div>
             <button class="btn" onclick="saveNippou()">💾 日報に保存（蓄積）</button>
             <button class="btn sec" onclick="exportCsv()">⬇ CSV出力</button>
@@ -490,6 +491,7 @@ function showTab(name){
   document.querySelectorAll('.tab').forEach(function(s){ s.classList.toggle('active', s.id==='tab-'+name); });
   if(name==='home') renderHome();
   if(name==='dash') renderDash();
+  if(name==='import' && RAW.length && AGG.length) aggregate();   // マスタ変更を単価に反映
   if(name==='master') buildMasterCard();
   if(name==='giyu') renderGiyu();
   if(name==='nippou') renderNippou();
@@ -580,6 +582,7 @@ async function syncFromGAS(){
     if(d.gaichujisseki){ GJ = d.gaichujisseki.map(fromGasGj); try{localStorage.setItem(LS_GJ,JSON.stringify(GJ));}catch(e){} }
     if(d.seikyu){ SEIKYU = d.seikyu.map(fromGasSeikyu); try{localStorage.setItem(LS_SEIKYU,JSON.stringify(SEIKYU));}catch(e){} }
     setGasStatus('ok'); _gasSyncing=false;
+    if(RAW.length && AGG.length) aggregate();                // 取込後に届いたマスタで単価を引き直す
     var active=document.querySelector('nav button.active'); if(active) showTab(active.dataset.tab);
     return true;
   }catch(e){ setGasStatus('err'); _gasSyncing=false; return false; }
@@ -634,6 +637,7 @@ function buildRaw(rows){
   var H=rows[0];
   var ci={会社:colIndex(H,'構成員'),機種:colIndex(H,'機種'),登録:colIndex(H,'自動車登録番号'),状態:colIndex(H,'作業状態'),基準日:colIndex(H,'作業基準日'),走開:colIndex(H,'走行開始'),走終:colIndex(H,'走行終了'),走時:colIndex(H,'走行時間'),昼夜:colIndex(H,'昼夜'),端末:colIndex(H,'GPS端末番号')};
   RAW=[];
+  Object.keys(AGG_OV).forEach(function(k){ if(k.indexOf('M|')!==0) delete AGG_OV[k]; });
   for(var r=1;r<rows.length;r++){
     var row=rows[r]; if(!row||(!row[ci.登録]&&!row[ci.端末])) continue;
     var base=row[ci.基準日], st=parseDT(base,row[ci.走開]), en=parseDT(base,row[ci.走終]);
@@ -1376,7 +1380,7 @@ function renderTemplate(pname){
 }
 function manualReg(id){
   var r=ROSTER_FULL.find(function(x){return x.id===id;}); if(!r) return;
-  if(MANUAL[id]){ delete MANUAL[id]; }
+  if(MANUAL[id]){ delete MANUAL[id]; delete AGG_OV['M|'+id]; }
   else {
     var base=RAW[0]?RAW[0].基準日:'';
     if(isOpeRole(r.role)){
@@ -1420,6 +1424,76 @@ function renderMatch(pname){
     +(!fusoku.length&&!yobun.length?'<div class="note" style="color:#1a7f37;margin-bottom:4px">パターンどおり（過不足なし）。</div>':'');
 }
 
+/* ========= GPS集計の単価（単価マスタ参照） ========= */
+let AGG_OV={};   // 集計表での手修正 {行キー:{company,kubun,tanka}}。再集計しても保持する
+function ensureMD(){ MDEFS.forEach(function(d){ if(!MD[d.key]) MD[d.key]=mLoad(d); }); }
+function nk(s){ return String(s==null?'':s).normalize('NFKC').replace(/\s/g,''); }
+function coKey(s){ return nk(s).replace(/株式会社|有限会社|\(株\)|\(有\)/g,''); }   // 株式会社剛建＝剛建
+// 表記ゆれ・略称 → 会社マスタの会社名（該当なしは ''）
+function canonCompany(s){
+  var k=coKey(s); if(!k) return '';
+  var c=(MD.company||[]).find(function(r){ return coKey(r.name)===k; })||(MD.company||[]).find(function(r){ return r.abbr&&coKey(r.abbr)===k; });
+  if(c) return c.name;
+  var t=(MD.tanka||[]).find(function(r){ return r.company&&coKey(r.company)===k; });
+  return t?t.company:'';
+}
+function empOf(name){ var n=nk(name); return n?(MD.emp||[]).find(function(x){ return nk(x.name)===n; }):null; }
+// 単価を決める会社：運転手名の会社（剛建（蓮斗）等）→従業員マスタ→個人契約→GPSの構成員
+function payCompany(driver, gpsCompany){
+  var n=String(driver||'');
+  var c=canonCompany(n)||canonCompany((n.match(/^(.+?)[（(]/)||[])[1]); if(c) return c;
+  var e=empOf(n); if(e&&e.company) return canonCompany(e.company)||e.company;
+  var k=n&&(MD.contract||[]).find(function(x){ return nk(x.name)===nk(n); }); if(k&&k.company) return canonCompany(k.company)||k.company;
+  var first=String(gpsCompany||'').split(' / ')[0];
+  return canonCompany(first)||first;
+}
+// 機種・役割 → 単価マスタの作業内容（先頭から順に探す）
+function jobsFromMachine(text, yoru){
+  var t=nk(text);
+  if(/グレーダ|GD\/|官D/.test(t)) return ['G','OP'];
+  if(/ハンドロータリ|HRT|ヤマハ/.test(t)) return ['HR','OP'];
+  if(/小型ロータリ|SRT/.test(t)) return ['SR','OP'];
+  if(/ロータリ/.test(t)) return ['BR','OP'];
+  if(/ショベル|ドーザ|TS\//.test(t)) return ['TS','OP'];
+  if(/バックホウ|重機/.test(t)) return ['重機オペ','OP'];
+  if(/ダンプ/.test(t)) return [yoru==='昼'?'DT(昼)':'DT(夜)'];
+  return [];
+}
+function jobsFromRole(role, block, yoru){
+  var t=nk(role);
+  if(/助手/.test(t)) return ['助手'];
+  if(/誘導/.test(t)) return [yoru==='昼'?'誘導(昼)':'誘導(夜)','誘導(ケンウン)'];
+  if(/作業員/.test(t)) return ['作業員'];
+  return isOpeRole(role)?jobsFromMachine(block,yoru):[];
+}
+function isHourUnit(u){ return /^(h|時給|時間)$/i.test(nk(u)); }
+// 単価マスタを引く。個人単価（備考「従業員:氏名」）→会社×作業内容。kubun 日額＝回/日/人、社員＝h/時給、空＝単位を問わない
+function findTanka(company, jobs, kubun, name){
+  var ck=coKey(company), nm=nk(name);
+  var rows=(MD.tanka||[]).filter(function(r){ return r.tanka!==''&&r.tanka!=null&&(!kubun||(kubun==='社員')===isHourUnit(r.unit)); })
+    .map(function(r){ return {r:r, ck:coKey(r.company), job:nk(r.work), who:(nk(r.memo).match(/従業員:(.+)$/)||[])[1]||''}; });
+  function pick(f){ for(var i=0;i<jobs.length;i++){ var h=rows.find(function(x){ return x.job===nk(jobs[i])&&f(x); }); if(h) return h.r; } return null; }
+  return (nm&&pick(function(x){ return x.who===nm&&(!x.ck||x.ck===ck); }))
+    || (ck&&pick(function(x){ return x.ck===ck&&!x.who; }))
+    || (kubun==='日額'&&ck==='ケンウン'&&pick(function(x){ return x.ck==='ケンウン(2)'&&!x.who; }))   // ケンウンの日額は「ケンウン(2)」の回単価
+    || null;
+}
+// 1行分の会社・区分・単価を決める。jobSets＝乗った機械ごとの作業内容候補（複数台なら高い方）
+function applyTanka(g, jobSets, legacyTanka){
+  var ov=AGG_OV[g.key]||{};
+  if(ov.company!=null) g.会社=ov.company; else g.会社=payCompany(g.driver, g.構成員);
+  var e=empOf(g.driver), want=ov.kubun||((e&&(e.kubun==='日額'||e.kubun==='下請け'))?'日額':'');
+  var hit=null;
+  jobSets.forEach(function(j){ var r=findTanka(g.会社,j,want,g.driver); if(r&&(!hit||Number(r.tanka)>Number(hit.tanka))) hit=r; });
+  var cr=(MD.tanka||[]).filter(function(r){ return r.company&&coKey(r.company)===coKey(g.会社); });
+  var perDay=cr.length>0&&!cr.some(function(r){ return isHourUnit(r.unit); });   // 回単価だけの会社は、作業内容が不明でも日額扱い
+  g.kubun=want||((hit?!isHourUnit(hit.unit):perDay)?'日額':'社員');
+  if(hit){ g.tanka=Number(hit.tanka)||0; g.tsrc=hit.company===g.会社||!hit.company?hit.work:(hit.company+' '+hit.work); g.tmiss=false; }
+  else { g.tanka=g.kubun==='日額'?0:legacyTanka; g.tsrc=g.kubun==='日額'?'単価マスタになし':'単価マスタになし（仮）'; g.tmiss=true; }
+  if(ov.tanka!=null){ g.tanka=ov.tanka; g.tsrc='手修正'; g.tmiss=false; }
+  return g;
+}
+
 /* ========= 集計 ========= */
 // 集計行をテンプレート（全線名簿ROSTER_FULL）の並びに合わせるための順位
 function rosterOrder(g){
@@ -1431,33 +1505,38 @@ function rosterOrder(g){
   return ig>=0?ig:9998;  // 名簿にない運転手（余分など）は末尾
 }
 function aggregate(){
+  ensureMD();
   var groups={};
   RAW.filter(function(x){return x.take;}).forEach(function(x){
     var drv = x.driver || '';
     // 運転手が割当済み→運転手で集計（1人1日1昼夜＝1件、複数台乗っても1件）／未割当→車両ごと（割り当てを促す）
     var key = drv ? ('D|'+drv+'|'+x.基準日+'|'+x.昼夜) : ('V|'+x.登録+'|'+x.基準日+'|'+x.昼夜);
-    if(!groups[key]) groups[key]={driver:drv,基準日:x.基準日,昼夜:x.昼夜,st:x.走開,en:x.走終,regs:{},kisyu:{},kaisha:{}};
+    if(!groups[key]) groups[key]={driver:drv,基準日:x.基準日,昼夜:x.昼夜,key:key,st:x.走開,en:x.走終,mach:{},regs:{},kisyu:{},kaisha:{}};
     var g=groups[key];
     if(x.走開&&(!g.st||x.走開<g.st)) g.st=x.走開;
     if(x.走終&&(!g.en||x.走終>g.en)) g.en=x.走終;
-    if(x.登録) g.regs[x.登録]=1; if(x.機種) g.kisyu[x.機種]=1; if(x.会社) g.kaisha[x.会社]=1;
+    if(x.登録) g.regs[x.登録]=1; if(x.機種) g.kisyu[x.機種]=1; g.mach[x.登録+'|'+x.機種]=x; if(x.会社) g.kaisha[x.会社]=1;
   });
   AGG=Object.keys(groups).map(function(k){
     var g=groups[k];
     g.登録=Object.keys(g.regs).join(' / ');
     g.機種=Object.keys(g.kisyu).join(' / ');
-    g.会社=Object.keys(g.kaisha).join(' / ');
+    g.構成員=Object.keys(g.kaisha).join(' / ');
     g.driverDisp = g.driver || '（未割当）';
-    var firstReg=Object.keys(g.regs)[0], m=MASTER[firstReg]||{};
-    g.kubun=m.kubun||'社員';
-    g.tanka=(m.tanka!=null&&m.tanka!=='')?Number(m.tanka):(isMachine(g.機種)?800:600);
+    // 単価は単価マスタ（会社×作業内容）から。機種は機械マスタ→GPSの順に見る
+    var jobSets=Object.keys(g.mach).map(function(mk){
+      var x=g.mach[mk], mm=(MD.machine||[]).find(function(r){ return r.reg&&normReg(r.reg)===normReg(x.登録); });
+      var j=mm?jobsFromMachine(mm.kisyu,g.昼夜):[];
+      return j.length?j:jobsFromMachine(x.機種,g.昼夜);
+    });
+    applyTanka(g, jobSets, isMachine(g.機種)?800:600);
     g.hours=round1(hoursBetween(g.st,g.en));
     return g;
   }).filter(function(g){ return g.hours>0; });   // 実質ゼロ(0.0h＝ごく短い移動/点検)の出動は除外
   // 仮登録した非GPS要員（助手・誘導・作業員・番号なし機械）を追加
   Object.keys(MANUAL).forEach(function(id){
     var e=MANUAL[id];
-    AGG.push({基準日:e.基準日,昼夜:e.昼夜,登録:'(非GPS)',機種:(e.role||'')+(e.block?'／'+e.block:''),会社:'',driver:e.name,driverDisp:e.name,st:null,en:null,stStr:e.start||'',enStr:e.end||'',hours:Number(e.hours)||0,kubun:e.kubun,tanka:Number(e.tanka)||0,manual:true,rid:id});
+    AGG.push(applyTanka({key:'M|'+id,構成員:'',基準日:e.基準日,昼夜:e.昼夜,登録:'(非GPS)',機種:(e.role||'')+(e.block?'／'+e.block:''),driver:e.name,driverDisp:e.name,st:null,en:null,stStr:e.start||'',enStr:e.end||'',hours:Number(e.hours)||0,manual:true,rid:id}, [jobsFromRole(e.role,e.block,e.昼夜)], Number(e.tanka)||0));
   });
   // テンプレート（全線名簿）と同じ並びにする：運転手のロスター位置順
   AGG.sort(function(a,b){
@@ -1484,10 +1563,10 @@ function renderAgg(){
       enCell='<td class="mono">'+esc(fmtHM(g.en))+'</td>';
       timeCell='<td class="right mono">'+g.hours.toFixed(1)+'</td>';
     }
-    html+='<tr'+(g.manual?' style="background:#fff8ec"':'')+'><td class="mono">'+esc(g.基準日)+'</td><td style="text-align:center">'+esc(g.昼夜)+'</td>'+vehCell+'<td>'+esc(g.機種)+'</td><td>'+esc(g.会社)+'</td><td>'+esc(g.driverDisp)+'</td>'
+    html+='<tr'+(g.manual?' style="background:#fff8ec"':'')+'><td class="mono">'+esc(g.基準日)+'</td><td style="text-align:center">'+esc(g.昼夜)+'</td>'+vehCell+'<td>'+esc(g.機種)+'</td><td>'+aggCompanyCell(g,i)+'</td><td>'+esc(g.driverDisp)+'</td>'
       +stCell+enCell+timeCell
       +'<td><select class="in" onchange="setAgg('+i+',\'kubun\',this.value)"><option'+(g.kubun==='社員'?' selected':'')+'>社員</option><option'+(g.kubun==='日額'?' selected':'')+'>日額</option></select> <span class="tag '+(g.kubun==='社員'?'sya':'nichi')+'">'+(g.kubun==='社員'?'時給':'日額')+'</span></td>'
-      +'<td><input class="in num" value="'+g.tanka+'" onchange="setAgg('+i+',\'tanka\',this.value)"></td>'
+      +'<td><input class="in num" value="'+g.tanka+'" onchange="setAgg('+i+',\'tanka\',this.value)"><div class="note"'+(g.tmiss?' style="color:#b4231b;font-weight:700"':'')+'>'+esc(g.tsrc)+'</div></td>'
       +'<td class="right mono">¥'+money(g).toLocaleString()+'</td></tr>';
   });
   document.getElementById('agg-tbl').innerHTML=html;
@@ -1495,12 +1574,26 @@ function renderAgg(){
   document.getElementById('agg-cnt').textContent=AGG.length+'件（出動）';
   document.getElementById('agg-time').textContent='合計時間 '+round1(th).toFixed(1)+' h';
   document.getElementById('agg-money').textContent='合計金額 ¥'+mo.toLocaleString();
+  var ms=AGG.filter(function(g){return g.tmiss;}).length, me=document.getElementById('agg-miss');
+  if(me){ me.style.display=ms?'':'none'; me.textContent='単価マスタになし '+ms+'件'; }
 }
+function aggCompanyCell(g,i){
+  var names=(MD.company||[]).map(function(r){return r.name;}).filter(Boolean);
+  if(names.indexOf(g.会社)<0) names.unshift(g.会社||'');
+  return '<select class="in" style="max-width:170px" onchange="setAgg('+i+',\'company\',this.value)">'+names.map(function(n){ return '<option value="'+esc(n)+'"'+(n===g.会社?' selected':'')+'>'+esc(n||'（未設定）')+'</option>'; }).join('')+'</select>';
+}
+// 会社・区分を変えたら単価マスタから引き直す。単価を直接入れたらその値を優先（空にすると単価マスタに戻る）
 function setAgg(i,key,val){
-  var g=AGG[i];
-  g[key]=(key==='tanka'||key==='hours')?Number(val):val;
-  if(g.manual && g.rid && MANUAL[g.rid]){ MANUAL[g.rid][key]=g[key]; }
-  renderAgg(); renderHome(); renderDash();
+  var g=AGG[i]; if(!g) return;
+  var ov=AGG_OV[g.key]||(AGG_OV[g.key]={});
+  if(key==='tanka'){
+    var v=nk(val).replace(/[,¥]/g,'');
+    if(v===''||isNaN(Number(v))) delete ov.tanka; else { ov.tanka=Number(v); ov.kubun=g.kubun; }
+  } else {
+    ov[key]=val; delete ov.tanka;
+    if(key==='company') delete ov.kubun;   // 会社が変わったら区分も会社の単位に合わせ直す
+  }
+  aggregate();
 }
 // 集計表の手入力行で出勤/終了を直接変更 → 労働時間を自動計算、テンプレ側にも反映
 function setAggTime(i, which, val){
@@ -1554,15 +1647,21 @@ let SAVED=(function(){ try{ return JSON.parse(localStorage.getItem(LS_NIP)||'[]'
 function saveNippou(){
   if(!AGG.length){ alert('先に集計してください。'); return; }
   var day = AGG[0].基準日;
-  SAVED = SAVED.filter(function(r){ return r.基準日!==day; });  // 同じ日付は置き換え
+  SAVED = SAVED.filter(function(r){ return normDate(r.基準日)!==normDate(day); });  // 同じ日付は置き換え
   AGG.forEach(function(g){
-    SAVED.push({基準日:g.基準日,昼夜:g.昼夜,運転手:g.driverDisp,車両:g.登録,機種:g.機種,会社:g.会社,出勤:fmtHM(g.st),終了:fmtHM(g.en),時間:g.hours,区分:g.kubun,単価:g.tanka,金額:money(g)});
+    SAVED.push({基準日:g.基準日,昼夜:g.昼夜,運転手:g.driverDisp,車両:g.登録,機種:g.機種,会社:g.会社,出勤:g.manual?(g.stStr||''):fmtHM(g.st),終了:g.manual?(g.enStr||''):fmtHM(g.en),時間:g.hours,区分:g.kubun,単価:g.tanka,金額:money(g)});
   });
   try{ localStorage.setItem(LS_NIP, JSON.stringify(SAVED)); }catch(e){}
   var dayRows=SAVED.filter(function(r){return r.基準日===day;}).map(function(r){ return {date:r.基準日,yoru:r.昼夜,driver:r.運転手,reg:r.車両,kisyu:r.機種,company:r.会社,st:r.出勤,en:r.終了,hours:r.時間,kubun:r.区分,tanka:r.単価,money:r.金額}; });
   gasTx('replaceWhere','nippou',{field:'date',value:day,rows:dayRows});  // その日の分だけ置換
   renderNippou(); showTab('nippou');
   alert(day+' の日報 '+AGG.length+'件を保存しました（スプレッドシートに蓄積）。');
+}
+function exportCsv(){
+  if(!AGG.length){ alert('先に集計してください。'); return; }
+  var head=['基準日','昼夜','車両','機種','会社','運転手','出勤','終了','労働時間','区分','単価','金額','単価の根拠'];
+  var rows=AGG.map(function(g){ return [g.基準日,g.昼夜,g.登録,g.機種,g.会社,g.driverDisp,g.manual?(g.stStr||''):fmtHM(g.st),g.manual?(g.enStr||''):fmtHM(g.en),g.hours,g.kubun,g.tanka,money(g),g.tsrc]; });
+  downloadCsv('GPS集計_'+normDate(AGG[0].基準日)+'.csv', head, rows);
 }
 function clearNippou(){ if(!confirm('保存した日報をすべて削除します。よろしいですか？')) return; SAVED=[]; try{ localStorage.setItem(LS_NIP,'[]'); }catch(e){} renderNippou(); }
 function renderNippou(){
