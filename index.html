@@ -1497,11 +1497,20 @@ function renderTemplate(pname){
   host.innerHTML=html;
 }
 // 人の候補（従業員・個人契約・名簿）
-function fillPeople(){
-  var el=document.getElementById('dl-people'); if(!el) return; var seen={};
-  (MD.emp||[]).concat(MD.contract||[], ROSTER_FULL).forEach(function(x){ if(x.name) seen[x.name]=1; });
-  el.innerHTML=Object.keys(seen).map(function(n){ return '<option value="'+esc(n)+'">'; }).join('');
+// 並び：社員（番号順）→アルバイト（番号順）→下請け。番号なしは各グループの最後
+function peopleOptions(){
+  var seen={}, out=[];
+  function add(v,label){ var k=nk(v); if(!k||seen[k]) return; seen[k]=1; out.push('<option value="'+esc(v)+'" label="'+esc(label)+'"></option>'); }
+  haifuPeople().map(function(p,i){ return {p:p,i:i,g:p.kubun==='社員'?0:(p.kubun==='アルバイト'?1:2)}; })
+    .sort(function(x,y){ return x.g-y.g||x.i-y.i; })
+    .forEach(function(x){ add(x.p.name,(x.p.no?x.p.no+'　':'')+x.p.kubun); });
+  var sub={};
+  (MD.contract||[]).forEach(function(c){ if(c.name&&c.company){ sub[nk(c.name)]=1; add(c.name,'下請け（'+c.company+'）'); } });
+  ROSTER_FULL.forEach(function(r){ if(!r.name||empOf(r.name)||r.name.indexOf('・')>=0) return; var p=sgPerson(r.name);   // 別名や契約者と同じ人は重ねて出さない
+    if(p.name!==r.name&&sub[nk(p.name)]) return; add(r.name,p.company&&!p.own?'下請け（'+p.company+'）':''); });
+  return out.join('');
 }
+function fillPeople(){ var el=document.getElementById('dl-people'); if(el) el.innerHTML=peopleOptions(); }
 // テンプレート行の担当機械のGPS行（予備車は、主の機械の走行がない時だけ見る）
 function gpsRowsFor(name){
   var out=[];
@@ -2165,10 +2174,7 @@ function fillSagyouLists(){
   ensureMD();
   var wd={}, we=document.getElementById('sg-works'); (MD.tanka||[]).forEach(function(t){ if(t.work) wd[t.work]=1; });
   if(we) we.innerHTML=Object.keys(wd).map(function(n){return '<option value="'+esc(n)+'">';}).join('');
-  var names={}; ROSTER_FULL.forEach(function(r){ if(r.name) names[r.name]=1; });
-  (MD.emp||[]).concat(MD.contract||[]).forEach(function(r){ if(r.name) names[r.name]=1; });
-  SITE_INPUTTERS.forEach(function(n){ names[n]=1; });
-  var nd=document.getElementById('sg-names'); if(nd) nd.innerHTML=Object.keys(names).map(function(n){return '<option value="'+esc(n)+'">';}).join('');
+  var nd=document.getElementById('sg-names'); if(nd) nd.innerHTML=peopleOptions();
   var md={}; (typeof MACHINES_ALL!=='undefined'?MACHINES_ALL:[]).forEach(function(m){ if(m.label) md[m.label]=1; });
   var mdl=document.getElementById('sg-machines'); if(mdl) mdl.innerHTML=Object.keys(md).map(function(n){return '<option value="'+esc(n)+'">';}).join('');
 }
