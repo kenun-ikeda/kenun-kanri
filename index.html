@@ -606,6 +606,7 @@ async function syncFromGAS(){
     NISSAI = d.nisshisai || NISSAI || [];                    // 捨場日誌明細（作業員→配布資料/支給計算）
     if(d.gaichujisseki){ GJ = d.gaichujisseki.map(fromGasGj); try{localStorage.setItem(LS_GJ,JSON.stringify(GJ));}catch(e){} }
     if(d.seikyu){ SEIKYU = d.seikyu.map(fromGasSeikyu); try{localStorage.setItem(LS_SEIKYU,JSON.stringify(SEIKYU));}catch(e){} }
+    (MD.emp||[]).forEach(function(e){ var n=sfNo(e.name); if(n&&noNum(e.no)===Number(n)) e.no=n; });
     (MD.emp||[]).forEach(function(e){ if(!e.teate) e.teate=teateDef(e); });   // シートに「手当」列がまだない場合の初期値
     dirty();
     setGasStatus('ok'); _gasSyncing=false;
@@ -705,7 +706,7 @@ function seedEmp(){
   var out=[], seen={};
   (typeof ROSTER_FULL!=='undefined'?ROSTER_FULL:[]).forEach(function(r){
     if(!r.name||seen[r.name]) return; seen[r.name]=1;
-    out.push({no:DIGI_NO[r.name]||'', name:r.name, company:companyGuess(r.role), kubun:roleKubun(r.role), shoku:r.role||'', tanka:'', teate:teateOf(r.name), memo:''});
+    out.push({no:sfNo(r.name), name:r.name, company:companyGuess(r.role), kubun:roleKubun(r.role), shoku:r.role||'', tanka:'', teate:teateOf(r.name), memo:''});
   });
   SITE_INPUTTERS.forEach(function(n){ if(seen[n]) return; seen[n]=1; out.push({no:'',name:n,company:'株式会社ケンウン',kubun:'日額',shoku:'作業員',tanka:'',teate:teateOf(n),memo:'入力サイト'}); });
   return out;
@@ -917,7 +918,12 @@ function mList(name){ // datalist候補
 // Salesforceの従業員一覧（[01]社員）に合わせる内容（2026-12-15 照合）
 const SF_EMP=(function(){ var K='株式会社ケンウン', N='北日本重機（株）'; return [
   {s:'荒川',n:'荒川幸男',c:K},{s:'久保',n:'久保弘師',c:N},{s:'大畑',n:'大畑隆司',c:N},{s:'中屋敷',n:'中屋敷俊則',c:K},{s:'須藤',n:'須藤恭平',c:K},
-  {s:'鈴木',n:'鈴木秀光',c:N},{s:'真名瀬',n:'真名瀬克仁',c:K},{s:'アイ',n:'アイ・ムハンマド・アデリ・ユスフ',c:K},{s:'プディン',n:'プディン・ヘルマワン',c:K},{s:'ギラン',n:'アセップ・ナツィル・マウラナ',c:K}]; })();
+  {s:'鈴木',n:'鈴木秀光',c:N},{s:'真名瀬',n:'真名瀬克仁',c:K,k:'日額'},{s:'アイ',n:'アイ・ムハンマド・アデリ・ユスフ',c:K},{s:'プディン',n:'プディン・ヘルマワン',c:K},{s:'ギラン',n:'アセップ・ナツィル・マウラナ',c:K}]; })();
+// Salesforceの「出力番号」＝従業員番号（野本健太郎・宮越紘平・難波はSalesforceに番号なし）
+const SF_NO={'荒川幸男':'003','大西靖生':'005','菅沼憲一':'006','久保弘師':'008','佐井川彰吾':'010','大畑隆司':'012','富山和弘':'013','三木幸一':'015','佐々木剛志':'019','大野弘二':'020','辻伸次':'022','中屋敷俊則':'028','東出光':'032','須藤恭平':'033','丸一雅史':'034','土田航平':'035','畠山博企':'037','石岡伸也':'040','村井陽介':'041','鈴木秀光':'043','北山京平':'044','真名瀬克仁':'046','アイ・ムハンマド・アデリ・ユスフ':'90','プディン・ヘルマワン':'92','アセップ・ナツィル・マウラナ':'93','久保智恵美':'100','石戸谷保信':'103','土蔵辰彦':'104','三木操':'117'};
+function sfNo(name){ var f=SF_EMP.find(function(x){ return x.s===name; }); return SF_NO[f?f.n:(FIXNAME[name]||name)]||''; }
+function noNum(v){ var n=nk(v); return /^\d+$/.test(n)?Number(n):Infinity; }
+function byNo(a,b){ var x=noNum(a.no), y=noNum(b.no); return x===y?0:(x<y?-1:1); }   // 番号なしは最後（登録順）
 const ADD_EMP=['久保智恵美','難波'];   // ケンウン(2)の日額の人（従業員マスタに追加する候補）
 const FIXNAME={'冨山和弘':'富山和弘'};   // 表記の訂正   // 名字だけの登録 → 名簿・捨場日誌にある氏名
 function tidyList(){
@@ -938,8 +944,8 @@ function tidyList(){
     }
     var f=SF_EMP.find(function(x){ return x.s===e.name||x.n===e.name; });
     if(f){
-      var ds=[]; if(e.name!==f.n) ds.push('氏名を '+f.n+' に'); if((canonCompany(e.company)||'')!==f.c) ds.push('会社を '+f.c+' に'); if(e.kubun!=='社員') ds.push('区分を「社員」（時給）に');
-      if(ds.length) out.push({t:'sf',from:e.name,sf:f,label:ds.join('、')+'する',why:'Salesforceの社員一覧より'});
+      var ds=[]; if(e.name!==f.n) ds.push('氏名を '+f.n+' に'); if((canonCompany(e.company)||'')!==f.c) ds.push('会社を '+f.c+' に'); var fk=f.k||'社員'; if(e.kubun!==fk) ds.push('区分を「'+fk+'」'+(fk==='社員'?'（時給）':'')+'に');
+      if(ds.length) out.push({t:'sf',from:e.name,sf:f,label:ds.join('、')+'する',why:'Salesforceの社員一覧より'+(f.k&&e.kubun!==f.k?'（単価区分が「回数」）':'')});
       return;
     }
     if(FIXNAME[e.name]) out.push({t:'ren',from:e.name,to:FIXNAME[e.name],label:'氏名を '+FIXNAME[e.name]+' にする',why:'表記の訂正'});
@@ -947,6 +953,9 @@ function tidyList(){
     if(e.kubun==='社員'&&n>h) out.push({t:'kub',from:e.name,label:'区分を「日額」にする',why:'日報で日額 '+n+'回（時給 '+h+'回）。次から回単価が自動で入ります'});
   });
   ADD_EMP.forEach(function(n){ if(!E.some(function(x){ return nk(x.name)===nk(n); })) out.push({t:'add',from:n,label:'日額で新しく登録する',why:'Salesforceのケンウン(2)より'}); });
+  var nos=E.filter(function(e){ var n=sfNo(e.name); return n&&!gone[e.name]&&noNum(e.no)!==Number(n); });
+  var adds=ADD_EMP.filter(function(n){ return sfNo(n)&&!E.some(function(x){ return nk(x.name)===nk(n); }); });
+  if(nos.length+adds.length) out.push({t:'no',from:'従業員番号（'+(nos.length+adds.length)+'人）',label:'Salesforceの番号（出力番号）を入れ、番号順に並べる',why:nos.map(function(e){ return sfNo(e.name)+' '+e.name; }).concat(adds.map(function(n){ return sfNo(n)+' '+n; })).sort(function(a,b){ return parseInt(a,10)-parseInt(b,10); }).join('、')});
   return out;
 }
 function renderTidy(){
@@ -966,10 +975,11 @@ function applyTidy(){
   function addAlias(e,names){ var a=aliasesOf(e).concat(names).filter(function(v,i,x){ return v&&v!==e.name&&x.indexOf(v)===i; });
     var m=String(e.memo||'').replace(/別名[:：][^\s　]+/,'').replace('入力サイト','').trim(); e.memo=((a.length?'別名:'+a.join('、'):'')+' '+m).trim(); }
   ck.forEach(function(o){
+    if(o.t==='no'){ MD.emp.forEach(function(e){ var n=sfNo(e.name); if(n) e.no=n; }); MD.emp.sort(byNo); return; }
     if(o.t==='add'){ MD.emp.push({no:'',name:o.from,company:'株式会社ケンウン',kubun:'日額',shoku:'',tanka:'',teate:'○',memo:''}); return; }
     var E=MD.emp, e=E.find(function(x){return x.name===o.from;}); if(!e) return;
     if(o.t==='kub'){ e.kubun='日額'; return; }
-    if(o.t==='sf'){ var was=e.name, tx=teateX(e); e.name=o.sf.n; e.company=o.sf.c; e.kubun='社員'; if(tx) e.teate='×'; addAlias(e,[was]); return; }
+    if(o.t==='sf'){ var was=e.name, tx=teateX(e); e.name=o.sf.n; e.company=o.sf.c; e.kubun=o.sf.k||'社員'; if(tx) e.teate='×'; addAlias(e,[was]); return; }
     if(o.t==='ren'){ e.name=o.to; addAlias(e,[o.from]); return; }
     if(o.t==='merge'){ var k=E.find(function(x){return x!==e&&nk(x.name)===nk(o.to);}); if(!k) return; addAlias(k,[o.from].concat(aliasesOf(e))); }
     MD.emp=E.filter(function(x){return x!==e;});
@@ -1167,8 +1177,8 @@ function exportShikyuCsv(){
 function haifuKubun(k){ return k==='日額'?'アルバイト':(k==='下請け'?'下請け':'社員'); }
 function haifuPeople(){   // 下請け（剛建・リモデル等）は外注・請求で扱うので出さない
   return tick('haifu',function(){
-    return (MD.emp||[]).filter(function(e){ if(!e.name) return false; var c=payCompany(e.name); return !c||isOwnCompany(c); })
-      .map(function(e){ return {name:e.name, kubun:haifuKubun(e.kubun), shoku:e.shoku||'', tanka:e.tanka, teate:teateX(e)?'×':'○'}; });
+    return (MD.emp||[]).filter(function(e){ if(!e.name) return false; var c=payCompany(e.name); return !c||isOwnCompany(c); }).sort(byNo)
+      .map(function(e){ return {name:e.name, no:e.no==null?'':String(e.no), kubun:haifuKubun(e.kubun), shoku:e.shoku||'', tanka:e.tanka, teate:teateX(e)?'×':'○'}; });
   });
 }
 function seedRand(str){ var h=2166136261; for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
@@ -1219,7 +1229,7 @@ let HAIFU_SEL={};  // 印刷対象に選んだ氏名
 function haifuListForKubun(){
   var k=(document.getElementById('hf-kubun')||{}).value, month=(document.getElementById('hf-month')||{}).value;
   return haifuPeople().filter(function(p){ return k==='すべて'||p.kubun===k; })
-    .map(function(p){ var d=haifuData(p.name,p.kubun,month); return {name:p.name,kubun:p.kubun,shoku:p.shoku,money:d.money}; });
+    .map(function(p){ var d=haifuData(p.name,p.kubun,month); return {name:p.name,no:p.no,kubun:p.kubun,shoku:p.shoku,money:d.money}; });
 }
 function initHaifu(){
   MDEFS.forEach(function(d){ if(!MD[d.key]) MD[d.key]=mLoad(d); });
@@ -1244,9 +1254,9 @@ function renderHaifu(){
   list.forEach(function(p){
     var has=p.money>0, chk=HAIFU_SEL[p.name]?' checked':'';
     if(has){
-      html+='<label class="hf-pk"><input type="checkbox"'+chk+' onchange="toggleHaifu(\''+esc(p.name)+'\',this.checked)"><span>'+esc(p.name)+'</span><span class="amt">¥'+p.money.toLocaleString()+'</span></label>';
+      html+='<label class="hf-pk"><input type="checkbox"'+chk+' onchange="toggleHaifu(\''+esc(p.name)+'\',this.checked)"><span><span class="note mono">'+esc(p.no||'---')+'</span> '+esc(p.name)+'</span><span class="amt">¥'+p.money.toLocaleString()+'</span></label>';
     } else {
-      html+='<label class="hf-pk none"><input type="checkbox" disabled><span>'+esc(p.name)+'</span><span class="amt">手当なし</span></label>';
+      html+='<label class="hf-pk none"><input type="checkbox" disabled><span><span class="note mono">'+esc(p.no||'---')+'</span> '+esc(p.name)+'</span><span class="amt">手当なし</span></label>';
     }
   });
   html+='</div>';
@@ -1259,7 +1269,8 @@ function renderHaifuBody(){
   var month=(document.getElementById('hf-month')||{}).value;
   var names=Object.keys(HAIFU_SEL);
   if(!names.length){ host.innerHTML='<div class="card no-print-card"><div class="empty">印刷する人をチェックしてください。</div></div>'; return; }
-  var all=haifuPeople();
+  var all=haifuPeople(), ord={}; all.forEach(function(p,i){ ord[p.name]=i; });
+  names.sort(function(a,b){ return (a in ord?ord[a]:1e9)-(b in ord?ord[b]:1e9); });   // 印刷も従業員番号順
   var html='';
   names.forEach(function(name){
     var pk=all.find(function(x){return x.name===name;})||{kubun:'社員'};
@@ -1275,7 +1286,7 @@ function renderHaifuBody(){
     }
     var hiru=d.rows.filter(function(r){return r.昼夜==='昼';});
     var yoru=d.rows.filter(function(r){return r.昼夜==='夜';});
-    html+='<div class="card hf-sheet"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">'+esc(name)+'　<span class="tag '+(pk.kubun==='アルバイト'?'nichi':'sya')+'">'+esc(pk.kubun)+'</span></h3>'
+    html+='<div class="card hf-sheet"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">'+(pk.no?'<span class="mono">'+esc(pk.no)+'</span>　':'')+esc(name)+'　<span class="tag '+(pk.kubun==='アルバイト'?'nichi':'sya')+'">'+esc(pk.kubun)+'</span></h3>'
       +'<span class="pill">'+esc(month.replace("-","年")+"月")+'</span><span class="pill">職種 '+esc(pk.shoku||'-')+'</span></div>'
       +'<div class="hf-cols">'+colTable('昼', hiru)+colTable('夜', yoru)+'</div>'
       +'<div class="hf-total"><span>合計時間 <span class="amt">'+d.hours.toFixed(1)+' h</span></span><span>合計金額 <span class="amt">¥'+d.money.toLocaleString()+'</span></span></div>'
