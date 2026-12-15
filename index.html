@@ -233,7 +233,7 @@
 
     <div class="card" id="card-agg" style="display:none">
       <h2>② 集計プレビュー（運転手 × 作業基準日 × 昼夜）</h2>
-      <p class="hint"><b>運転手ごと</b>にまとめます（1人・1日・昼/夜＝1件。複数台に乗っても1件）。まずここで結果を確認し、左の<b>テンプレート照合</b>で<b>不足</b>や<b>仮登録</b>をチェック。おかしい行は下の「各データ」で直すと、ここへ自動反映します。出勤＝最も早い走行開始／終了＝最も遅い走行終了／労働時間＝その差（0.0hは自動除外）。金額は区分で切替：<b>社員＝時給×時間</b>／<b>日額＝単価×1出動</b>。単価は<b>単価マスタ（会社×作業内容）</b>から引き、会社・区分を変えると引き直します。</p>
+      <p class="hint"><b>運転手ごと</b>にまとめます（1人・1日・昼/夜＝1件。複数台に乗っても1件）。まずここで結果を確認し、左の<b>テンプレート照合</b>で<b>不足</b>や<b>仮登録</b>をチェック。おかしい行は下の「各データ」で直すと、ここへ自動反映します。出勤＝最も早い走行開始／終了＝最も遅い走行終了／労働時間＝その差（0.0hは自動除外）。金額は区分で切替：<b>社員＝時給×時間</b>／<b>日額＝単価×1出動</b>。会社は<b>運転手の名前</b>（会社名・氏名）から判断し、単価は<b>単価マスタ（会社×作業内容）</b>から引きます。会社・区分を変えると引き直します。</p>
       <div class="imp-split">
         <div class="imp-template" id="template-panel" style="display:none"></div>
         <div class="imp-cushion">
@@ -1180,7 +1180,7 @@ function renderCushion(){
     html+='<tr class="'+cls+'" data-id="'+x.id+'"><td style="text-align:center"><input type="checkbox" '+(x.take?'checked':'')+' onchange="toggleTake(\''+x.id+'\',this.checked)"></td>'
       +'<td class="mono">'+esc(x.基準日)+'</td><td style="text-align:center">'+esc(x.昼夜)+'</td><td class="mono">'+esc(x.登録)+'</td><td>'+esc(x.機種)+'</td><td>'+esc(x.会社)+'</td>'
       +'<td class="mono">'+esc(fmtDT(x.走開))+'</td><td class="mono">'+esc(fmtDT(x.走終))+'</td><td class="mono">'+esc(x.走時)+'</td><td>'+esc(x.状態)+'</td>'
-      +'<td><input class="in" value="'+esc(x.driver)+'" oninput="setDriver(\''+x.id+'\',this.value)" placeholder="運転手"></td></tr>';
+      +'<td><input class="in" value="'+esc(x.driver)+'" oninput="setDriver(\''+x.id+'\',this.value)" onchange="aggregate()" placeholder="運転手"></td></tr>';
   });
   document.getElementById('cushion-tbl').innerHTML=html;
   var on=RAW.filter(function(x){return x.take;}).length;
@@ -1438,14 +1438,20 @@ function canonCompany(s){
   return t?t.company:'';
 }
 function empOf(name){ var n=nk(name); return n?(MD.emp||[]).find(function(x){ return nk(x.name)===n; }):null; }
-// 単価を決める会社：運転手名の会社（剛建（蓮斗）等）→従業員マスタ→個人契約→GPSの構成員
-function payCompany(driver, gpsCompany){
-  var n=String(driver||'');
-  var c=canonCompany(n)||canonCompany((n.match(/^(.+?)[（(]/)||[])[1]); if(c) return c;
-  var e=empOf(n); if(e&&e.company) return canonCompany(e.company)||e.company;
-  var k=n&&(MD.contract||[]).find(function(x){ return nk(x.name)===nk(n); }); if(k&&k.company) return canonCompany(k.company)||k.company;
-  var first=String(gpsCompany||'').split(' / ')[0];
-  return canonCompany(first)||first;
+// 単価を決める会社は「運転手」欄だけで判断する（GPSデータの構成員は使わない）。分からなければ ''
+function payCompany(driver){
+  var n=nk(driver); if(!n) return '';
+  var c=canonCompany(n)||canonCompany((n.match(/^(.+?)\(/)||[])[1]); if(c) return c;                  // 剛建／剛建（蓮斗）
+  var people=(MD.emp||[]).concat(MD.contract||[]).filter(function(x){ return x.name&&x.company; });
+  var e=people.find(function(x){ return nk(x.name)===n; }); if(e) return canonCompany(e.company)||e.company;   // 氏名が一致
+  var head=[]; (MD.company||[]).forEach(function(r){ [r.name,r.abbr].forEach(function(v){ var k=coKey(v); if(k.length>=2&&coKey(n).indexOf(k)===0) head.push({k:k,name:r.name}); }); });
+  if(head.length){ head.sort(function(x,y){ return y.k.length-x.k.length; }); return head[0].name; }        // 剛建 蓮斗／モトムラ栗山
+  if(n.length>=2){                                                                                       // 名字だけ・名前だけ（会社が1つに決まる時のみ）
+    var cs={}; people.forEach(function(x){ var m=nk(x.name); if(m.indexOf(n)===0||m.slice(-n.length)===n) cs[canonCompany(x.company)||x.company]=1; });
+    var ks=Object.keys(cs); if(ks.length===1) return ks[0]; if(ks.length) return '';
+    var t=(MD.company||[]).find(function(r){ return nk(r.memo)===n; }); if(t) return t.name;                // 会社マスタの備考の氏名（宇都宮・栗山）
+  }
+  return '';
 }
 // 機種・役割 → 単価マスタの作業内容（先頭から順に探す）
 function jobsFromMachine(text, yoru){
@@ -1481,7 +1487,7 @@ function findTanka(company, jobs, kubun, name){
 // 1行分の会社・区分・単価を決める。jobSets＝乗った機械ごとの作業内容候補（複数台なら高い方）
 function applyTanka(g, jobSets, legacyTanka){
   var ov=AGG_OV[g.key]||{};
-  if(ov.company!=null) g.会社=ov.company; else g.会社=payCompany(g.driver, g.構成員);
+  if(ov.company!=null) g.会社=ov.company; else g.会社=payCompany(g.driver);
   var e=empOf(g.driver), want=ov.kubun||((e&&(e.kubun==='日額'||e.kubun==='下請け'))?'日額':'');
   var hit=null;
   jobSets.forEach(function(j){ var r=findTanka(g.会社,j,want,g.driver); if(r&&(!hit||Number(r.tanka)>Number(hit.tanka))) hit=r; });
@@ -1490,6 +1496,7 @@ function applyTanka(g, jobSets, legacyTanka){
   g.kubun=want||((hit?!isHourUnit(hit.unit):perDay)?'日額':'社員');
   if(hit){ g.tanka=Number(hit.tanka)||0; g.tsrc=hit.company===g.会社||!hit.company?hit.work:(hit.company+' '+hit.work); g.tmiss=false; }
   else { g.tanka=g.kubun==='日額'?0:legacyTanka; g.tsrc=g.kubun==='日額'?'単価マスタになし':'単価マスタになし（仮）'; g.tmiss=true; }
+  if(!g.会社){ g.tsrc=g.driver?'運転手の会社が不明（仮）':'運転手が未割当（仮）'; g.tmiss=true; }
   if(ov.tanka!=null){ g.tanka=ov.tanka; g.tsrc='手修正'; g.tmiss=false; }
   return g;
 }
