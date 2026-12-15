@@ -649,6 +649,9 @@ function buildRaw(rows){
     var c = String(a.登録).localeCompare(String(b.登録),'ja'); if(c!==0) return c;
     var ta = a.走開?a.走開.getTime():0, tb = b.走開?b.走開.getTime():0; return ta-tb;
   });
+  // 仮登録は同じ基準日のものだけ残す（別の日のGPSを読み込んだら前の日の分は消す）
+  var base0=RAW[0]?RAW[0].基準日:'';
+  Object.keys(MANUAL).forEach(function(id){ var m=MANUAL[id]; if(!m.基準日) m.基準日=base0; else if(m.基準日!==base0){ delete MANUAL[id]; delete AGG_OV['M|'+id]; } });
   document.getElementById('card-cushion').style.display='';
   applyPattern();  // 運転手一括反映＋照合＋集計プレビュー（パターン選択済みなら自動集計）
   if(!AGG.length) aggregate();  // パターン未選択でも集計を出す
@@ -1348,7 +1351,7 @@ function renderTemplate(pname){
   var list=ROSTER_FULL.filter(function(r){ return pred(r) && r.area!=='緊急'; });
   var unconf=list.filter(function(r){ return !isConfirmed(r,gps); }).length;
   var html='<div class="tpl-head"><b>'+esc(pname)+' テンプレート照合</b>'
-    +'<div class="note">ピンク＝まだ確認できていない項目。機械はGPSで自動。助手・誘導はオペの時間が初期値で入り、途中離脱なら出勤/終了を直せます。平面/横断/ペガスは出勤終了を入力。</div>'
+    +'<div class="note">ピンク＝まだ確認できていない項目。機械はGPSで自動。<b>不足</b>（GPSの走行なし）のオペも、仮登録して出勤/終了を入力できます。仮登録した人は<b>乗った車両・機械</b>も選べます。助手・誘導はオペの時間が初期値で入り、途中離脱なら出勤/終了を直せます。平面/横断/ペガスは出勤終了を入力。</div>'
     +'<div class="row" style="margin-top:6px"><span class="pill warn">未確認 '+unconf+'</span></div></div>';
   list.forEach(function(r){
     if(r.gs) html+='<div class="tpl-block">'+esc(r.label||'（担当）')+'</div>';
@@ -1367,16 +1370,40 @@ function renderTemplate(pname){
         +(man.ope?'<span class="note">継承:'+esc(man.ope)+'</span>':'')
         +' <button class="btn sec xs" onclick="manualReg(\''+r.id+'\')">×</button></span>';
     } else if(ope && !timeInputRow(r,gps)){
-      right='<span class="tpl-miss">不足</span>';
+      right='<span class="tpl-miss">不足</span> <button class="btn sec xs" onclick="manualReg(\''+r.id+'\')">仮登録</button>';
     } else {
       right='<button class="btn sec xs" onclick="manualReg(\''+r.id+'\')">仮登録</button>';
     }
     html+='<div class="tpl-row'+(pink?' pink':'')+'">'
       +'<span class="tpl-role">'+esc(r.role||'')+'</span>'
       +'<span class="tpl-name">'+esc(r.name||'')+(r.sub?'<span class="note">（予備 '+esc(r.sub)+'）</span>':'')+'</span>'
-      + right + '</div>';
+      + right + (man&&!cg?'<div style="flex:1 0 100%;display:flex;align-items:center;gap:6px"><span class="note">車両</span>'+machineSelect(r.id,man)+'</div>':'') + '</div>';
   });
   host.innerHTML=html;
+}
+// 仮登録の車両：登録番号 → 機械マスタの行
+function machineByReg(reg){ return reg?(MD.machine||[]).find(function(m){ return normReg(m.reg)===normReg(reg); }):null; }
+// テンプレートの機械名（例「TS/7236」）に合う機械マスタの登録番号。なければ ''
+function defaultReg(block){
+  ensureMD();
+  var ts=(nk(block).match(/\d[\d\-]*/g)||[]).map(normNumOnly);
+  for(var i=0;i<ts.length;i++){ if(ts[i].length<3) continue;
+    var m=(MD.machine||[]).find(function(x){ return gpsNum(normReg(x.reg))===ts[i]; }); if(m) return m.reg; }
+  return '';
+}
+function machineSelect(id, man){
+  var list=(MD.machine||[]).filter(function(m){ return m.reg; }), cur=man.reg||'';
+  return '<select class="in" style="flex:1;min-width:0" title="乗った車両・機械" onchange="setManualMachine(\''+id+'\',this.value)"><option value="">（車両・機械を選択）</option>'
+    +(cur&&!machineByReg(cur)?'<option selected>'+esc(cur)+'</option>':'')
+    +list.map(function(m){ return '<option value="'+esc(m.reg)+'"'+(normReg(m.reg)===normReg(cur)?' selected':'')+'>'+esc((m.kisyu||'')+'　'+m.reg)+'</option>'; }).join('')+'</select>';
+}
+function setManualMachine(id, reg){
+  var e=MANUAL[id]; if(!e) return;
+  e.reg=reg;
+  if(AGG_OV['M|'+id]) delete AGG_OV['M|'+id].tanka;   // 機械が変わったら単価を引き直す
+  var ps=document.getElementById('pattern-sel');
+  renderTemplate(ps?ps.value:'');
+  if(AGG.length) aggregate();
 }
 function manualReg(id){
   var r=ROSTER_FULL.find(function(x){return x.id===id;}); if(!r) return;
@@ -1384,6 +1411,9 @@ function manualReg(id){
   else {
     var base=RAW[0]?RAW[0].基準日:'';
     if(isOpeRole(r.role)){
+      // 別の車両ですでにGPS計上されている人は、二重計上になるので確認する
+      if(RAW.some(function(x){ return x.take && x.driver && nk(x.driver)===nk(r.name); })
+        && !confirm(r.name+'さんは別の車両のGPSデータですでに集計に入っています。仮登録すると2件になります。登録しますか？')) return;
       // 機械オペ（GPSなし/不足）：開始終了を手入力して労働時間を算出
       MANUAL[id]={rid:id,type:'time',基準日:base,昼夜:'夜',name:r.name,role:r.role,block:r.block,
         kubun:'社員',tanka:800,start:'',end:'',hours:0};
@@ -1394,6 +1424,7 @@ function manualReg(id){
         kubun:'社員',tanka:600,start:t.start,end:t.end,hours:hmHours(t.start,t.end),ope:r.blockOpe};
     }
   }
+  if(MANUAL[id]){ MANUAL[id].reg=MANUAL[id].defReg=defaultReg(r.block); }
   var ps=document.getElementById('pattern-sel');
   renderTemplate(ps?ps.value:'');
   if(AGG.length) aggregate();
@@ -1541,9 +1572,15 @@ function aggregate(){
     return g;
   }).filter(function(g){ return g.hours>0; });   // 実質ゼロ(0.0h＝ごく短い移動/点検)の出動は除外
   // 仮登録した非GPS要員（助手・誘導・作業員・番号なし機械）を追加
+  var gps=gpsActualSet();
   Object.keys(MANUAL).forEach(function(id){
-    var e=MANUAL[id];
-    AGG.push(applyTanka({key:'M|'+id,構成員:'',基準日:e.基準日,昼夜:e.昼夜,登録:'(非GPS)',機種:(e.role||'')+(e.block?'／'+e.block:''),driver:e.name,driverDisp:e.name,st:null,en:null,stStr:e.start||'',enStr:e.end||'',hours:Number(e.hours)||0,manual:true,rid:id}, [jobsFromRole(e.role,e.block,e.昼夜)], Number(e.tanka)||0));
+    var e=MANUAL[id], rr=ROSTER_FULL.find(function(x){return x.id===id;});
+    if(rr && isOpeRole(rr.role) && confGps(rr,gps)) return;   // その機械のGPSが入っていれば仮登録は数えない（二重計上防止）
+// 乗った機械をテンプレートと変えた場合は、その機械で機種名と単価を決める
+    var mm=machineByReg(e.reg), changed=!!e.reg&&e.reg!==e.defReg;
+    var place=changed?((mm&&mm.kisyu)||e.reg):e.block;
+    var jobs=(isOpeRole(e.role)&&changed)?jobsFromMachine(mm?mm.kisyu:'',e.昼夜):jobsFromRole(e.role,e.block,e.昼夜);
+    AGG.push(applyTanka({key:'M|'+id,構成員:'',基準日:e.基準日,昼夜:e.昼夜,登録:e.reg||'(非GPS)',機種:(e.role||'')+(place?'／'+place:''),driver:e.name,driverDisp:e.name,st:null,en:null,stStr:e.start||'',enStr:e.end||'',hours:Number(e.hours)||0,manual:true,rid:id}, [jobs], Number(e.tanka)||0));
   });
   // テンプレート（全線名簿）と同じ並びにする：運転手のロスター位置順
   AGG.sort(function(a,b){
@@ -1558,7 +1595,7 @@ function aggregate(){
 function renderAgg(){
   var html='<tr><th>基準日</th><th>昼夜</th><th>車両</th><th>機種</th><th>会社</th><th>運転手</th><th>出勤</th><th>終了</th><th>労働時間</th><th>区分</th><th>単価</th><th>金額</th></tr>';
   AGG.forEach(function(g,i){
-    var vehCell = g.manual ? '<td><span class="tag nichi">手入力</span></td>' : '<td class="mono">'+esc(g.登録)+'</td>';
+    var vehCell = g.manual ? '<td><span class="tag nichi">手入力</span>'+(g.登録!=='(非GPS)'?'<div class="mono">'+esc(g.登録)+'</div>':'')+'</td>' : '<td class="mono">'+esc(g.登録)+'</td>';
     // 手入力行は出勤・終了を直接編集でき、労働時間は自動計算
     var stCell, enCell, timeCell;
     if(g.manual){
