@@ -110,6 +110,8 @@
   /* 集計表：横スクロールなしで収まるように詰める */
   #agg-tbl{white-space:normal}
   #nip-tbl{white-space:normal}
+  #sgf-tbl th,#sgf-tbl td{padding:4px 4px}
+  #sgf-tbl .in{width:100%;padding:5px 4px}
   #agg-tbl th,#agg-tbl td{padding:4px 5px;vertical-align:middle}
   #agg-tbl th{white-space:nowrap}
   #agg-tbl .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
@@ -219,19 +221,11 @@
     <div class="card">
       <h2>日報を入力する（GPSなしの機械・手書きの分）</h2>
       <p class="hint">GPSのない作業はここで登録します。GPSの分は「GPS取込」→「日報に保存」で入ります。どちらも下の一覧にたまり、金額は単価マスタから自動で計算します。<b>社員・アルバイトは配布資料</b>、<b>下請けは支給計算と外注・請求</b>に反映します。</p>
-      <div class="sagyou-form">
-        <label>日付 <input type="date" class="in" id="sg-date"></label>
-        <label>名前 <input class="in" id="sg-name" list="sg-names" placeholder="氏名" style="width:140px"></label>
-        <label>時間帯
-          <select class="in" id="sg-yoru"><option>昼</option><option>夜</option></select>
-        </label>
-        <label>開始 <input type="time" class="in" id="sg-st" style="width:110px"></label>
-        <label>終了 <input type="time" class="in" id="sg-en" style="width:110px"></label>
-        <label>休憩(時間) <input class="in num" id="sg-break" value="0" style="width:60px"></label>
-        <label>機械 <input class="in" id="sg-machine" list="sg-machines" placeholder="機械・車両" style="width:160px"></label>
-        <label style="flex:1 1 220px">作業内容 <input class="in" id="sg-work" list="sg-works" placeholder="候補から選ぶと単価が決まります" style="width:100%"></label>
-        <label style="flex:1 1 200px">備考 <input class="in" id="sg-note" placeholder="備考" style="width:100%"></label>
-        <button class="btn" onclick="addSagyou()">＋ 登録</button>
+      <div class="tbl-wrap"><table id="sgf-tbl"><thead><tr><th>日付</th><th>名前</th><th>昼夜</th><th>開始</th><th>終了</th><th>休憩(h)</th><th>機械</th><th>作業内容</th><th>備考</th><th class="right">金額（自動）</th><th></th></tr></thead><tbody id="sgf-body"></tbody></table></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sec" id="sgf-more" onclick="sgfCopy(SGF.length-1)">＋ 同じ内容でもう1人</button>
+        <button class="btn" id="sgf-save" onclick="addSagyou()">登録</button>
+        <span class="note">「＋ 同じ内容でもう1人」を押すと、すぐ上の行が下にコピーされます。名前を選び、違うところだけ直してください。</span>
       </div>
       <datalist id="dl-people"></datalist>
       <datalist id="sg-works"></datalist>
@@ -2178,19 +2172,58 @@ function fillSagyouLists(){
   var md={}; (typeof MACHINES_ALL!=='undefined'?MACHINES_ALL:[]).forEach(function(m){ if(m.label) md[m.label]=1; });
   var mdl=document.getElementById('sg-machines'); if(mdl) mdl.innerHTML=Object.keys(md).map(function(n){return '<option value="'+esc(n)+'">';}).join('');
 }
-function addSagyou(){
-  var g=function(id){var e=document.getElementById(id);return e?e.value.trim():'';};
-  var date=g('sg-date'), name=g('sg-name');
-  if(!date||!name){ alert('日付と名前は必須です。'); return; }
-  var st=g('sg-st'), en=g('sg-en'), brk=Number(g('sg-break'))||0;
-  var hrs=Math.max(0, round1(hmHours(st,en)-brk));
-  var rec={id:'s'+Date.now(), 日付:date, 名前:name, 昼夜:g('sg-yoru')||'昼', 開始:st, 終了:en, 休憩:brk, 機械:g('sg-machine'), 作業:g('sg-work'), 備考:g('sg-note'), 時間:hrs};
-  SAGYOU.push(rec);
-  saveSagyou(); gasTx('append','sagyou',{rows:[gasSagyouRow(rec)]});  // 追記（全書き換えしない）
-  ['sg-st','sg-en','sg-machine','sg-work','sg-note'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});
-  var bk=document.getElementById('sg-break'); if(bk) bk.value='0';
-  if(NIP_DAY&&NIP_DAY!==date) NIP_DAY='';   // 登録した行が見えるように
-  dirty(); renderSagyou();
+// ---- 日報の入力欄（複数人をまとめて登録できる） ----
+let SGF=[], _sgfBusy=false;
+function sgfNew(base){ var t=new Date(); return Object.assign({日付:t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()),名前:'',昼夜:'昼',開始:'',終了:'',休憩:'0',機械:'',作業:'',備考:''},base||{}); }
+function sgfRec(x){ var brk=Number(nk(x.休憩))||0; return {日付:x.日付,名前:String(x.名前).trim(),昼夜:x.昼夜,開始:x.開始,終了:x.終了,休憩:brk,機械:String(x.機械).trim(),作業:String(x.作業).trim(),備考:String(x.備考).trim(),時間:Math.max(0,round1(hmHours(x.開始,x.終了)-brk))}; }
+function sgfAmount(x){
+  if(!String(x.名前).trim()) return '<span class="muted">—</span>';
+  ensureMD(); var o=sgCalc(sgfRec(x));
+  return '<b class="mono">¥'+o.money.toLocaleString()+'</b><div class="note"'+(o.miss?' style="color:#b4231b;font-weight:700"':'')+'>'+o.r.時間.toFixed(1)+'h・'+esc(o.src)+'</div>';
+}
+function sgfSet(i,k,v){ if(!SGF[i]) return; SGF[i][k]=v; var c=document.getElementById('sgf-amt-'+i); if(c) c.innerHTML=sgfAmount(SGF[i]); sgfButtons(); }
+function sgfButtons(){
+  var n=SGF.filter(function(x){ return String(x.名前).trim(); }).length, b=document.getElementById('sgf-save'), m=document.getElementById('sgf-more');
+  if(b){ b.disabled=_sgfBusy; b.textContent=_sgfBusy?'登録中…':(n>1?n+'人分をまとめて登録':'登録'); } if(m) m.disabled=_sgfBusy;
+}
+function sgfCopy(i){ if(_sgfBusy||!SGF[i]) return; SGF.splice(i+1,0,Object.assign({},SGF[i],{名前:''})); renderSgf(); var f=document.getElementById('sgf-name-'+(i+1)); if(f) f.focus(); }
+function sgfDel(i){ if(_sgfBusy) return; SGF.splice(i,1); if(!SGF.length) SGF.push(sgfNew()); renderSgf(); }
+function renderSgf(){
+  var h=document.getElementById('sgf-body'); if(!h) return; if(!SGF.length) SGF.push(sgfNew());
+  var dis=_sgfBusy?' disabled':'';
+  h.innerHTML=SGF.map(function(x,i){
+    function inp(k,w,at){ return '<td style="width:'+w+'px"><input class="in"'+dis+' value="'+esc(x[k])+'" '+(at||'')+' oninput="sgfSet('+i+',\''+k+'\',this.value)"></td>'; }
+    return '<tr>'+inp('日付',128,'type="date"')+inp('名前',140,'id="sgf-name-'+i+'" list="sg-names" placeholder="氏名"')
+      +'<td style="width:54px"><select class="in"'+dis+' onchange="sgfSet('+i+',\'昼夜\',this.value)"><option'+(x.昼夜==='昼'?' selected':'')+'>昼</option><option'+(x.昼夜==='夜'?' selected':'')+'>夜</option></select></td>'
+      +inp('開始',96,'type="time"')+inp('終了',96,'type="time"')+inp('休憩',52,'inputmode="decimal"')
+      +inp('機械',160,'list="sg-machines" placeholder="機械・車両"')+inp('作業',160,'list="sg-works" placeholder="候補から選ぶ"')+inp('備考',120)
+      +'<td class="right" id="sgf-amt-'+i+'">'+sgfAmount(x)+'</td>'
+      +'<td style="white-space:nowrap"><button class="btn sec xs"'+dis+' onclick="sgfCopy('+i+')">コピー</button> <button class="btn sec xs"'+dis+' onclick="sgfDel('+i+')" title="この行を消す">×</button></td></tr>';
+  }).join('');
+  sgfButtons();
+}
+async function addSagyou(){
+  if(_sgfBusy) return;
+  if(_gasSyncing||_sgBusy){ alert('スプレッドシートと同期中です。終わってからもう一度押してください。'); return; }
+  var blank=[], recs=[], same=[];
+  SGF.forEach(function(x,i){ var c=sgfRec(x); if(!c.名前) blank.push(i+1); else { c.行=i+1; recs.push(c); } });
+  if(!recs.length){ alert('名前を入れてください。'); return; }
+  var nd=recs.filter(function(c){ return !c.日付; }); if(nd.length){ alert(nd.map(function(c){return c.行;}).join('・')+'行目の日付を入れてください。'); return; }
+  var key=function(c){ return [nk(sgPerson(c.名前).name),c.日付,c.昼夜,c.開始].join('|'); }, seen={};
+  ensureMD(); SAGYOU.forEach(function(c){ seen[key(c)]=1; });
+  recs.forEach(function(c){ var k=key(c); if(seen[k]) same.push(c.名前+'（'+c.日付+' '+c.昼夜+' '+c.開始+'〜）'); seen[k]=1; });
+  if(blank.length&&!confirm('名前のない行（'+blank.join('・')+'行目）は登録しません。よろしいですか？')) return;
+  if(same.length&&!confirm('同じ人・同じ日時の日報が重なっています。\n'+same.join('\n')+'\nこのまま登録しますか？')) return;
+  var now=Date.now(); recs.forEach(function(c,i){ delete c.行; c.id='s'+now+'_'+i; });
+  _sgfBusy=true; renderSgf(); setGasStatus('saving');
+  var res=null; try{ res=await gasAppend('sagyou',recs.map(gasSagyouRow)); }catch(e){}
+  _sgfBusy=false;
+  if(handleAuth(res)){ renderSgf(); return; }
+  if(!res||!res.ok){ setGasStatus('err'); renderSgf(); alert('登録できたか確認できませんでした。入力した内容は残してあります。\n「☁」の表示を押して再読み込みし、一覧に入っていなければもう一度「登録」を押してください。'); return; }
+  SAGYOU=SAGYOU.concat(recs); saveSagyou(); setGasStatus('saved'); setTimeout(function(){ setGasStatus('ok'); },1200);
+  SGF=[sgfNew({日付:recs[0].日付,昼夜:recs[0].昼夜})];
+  if(NIP_DAY&&recs.some(function(c){ return c.日付!==NIP_DAY; })) NIP_DAY='';   // 登録した行が見えるように
+  dirty(); renderSgf(); renderSagyou();
 }
 function delSagyou(id){
   var r=SAGYOU.find(function(x){ return x.id===id; }); if(!r||!confirm(r.日付+' '+r.名前+' の日報を1件削除します。よろしいですか？')) return;
@@ -2198,7 +2231,7 @@ function delSagyou(id){
 }
 function renderSagyou(){   // 日報タブ（入力欄＋一覧）
   fillSagyouLists();
-  var d=document.getElementById('sg-date'); if(d&&!d.value){ var t=new Date(); d.value=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()); }
+  if(!SGF.length) renderSgf(); else SGF.forEach(function(x,i){ var c=document.getElementById('sgf-amt-'+i); if(c) c.innerHTML=sgfAmount(x); });   // 入力途中の内容は消さない
   renderNippou();
 }
 function exportNippouCsv(){
