@@ -64,7 +64,7 @@
   .soon{display:inline-block;background:#eef2f7;border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--muted);margin-left:6px}
   /* 取込：テンプレート照合（左）＋データ（右） */
   .imp-split{display:flex;gap:14px;align-items:flex-start}
-  .imp-template{flex:0 0 430px;position:sticky;top:10px;max-height:84vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fcfdff}
+  .imp-template{flex:0 0 350px;position:sticky;top:10px;max-height:84vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fcfdff}
   .imp-cushion{flex:1;min-width:0}
   .tpl-head{margin-bottom:6px}
   .tpl-block{background:#eef2f7;font-weight:800;font-size:11.5px;padding:4px 7px;margin:7px 0 2px;border-radius:5px;color:#2a3a49}
@@ -106,7 +106,20 @@
   .tpl-ok{color:#1a7f37;font-weight:800}
   .tpl-miss{color:#9a5b00;font-size:11px}
   .btn.xs{padding:2px 8px;font-size:11px}
-  @media(max-width:900px){ .imp-split{flex-direction:column} .imp-template{flex:1 1 auto;width:100%;position:static;max-height:none} }
+  @media(max-width:1150px){ .imp-split{flex-direction:column} .imp-template{flex:1 1 auto;width:100%;position:static;max-height:none} }
+  /* 集計表：横スクロールなしで収まるように詰める */
+  #agg-tbl{white-space:normal}
+  #nip-tbl{white-space:normal}
+  #agg-tbl th,#agg-tbl td{padding:4px 5px;vertical-align:middle}
+  #agg-tbl th{white-space:nowrap}
+  #agg-tbl .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
+  #nip-tbl .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
+  #agg-tbl select.in,#agg-tbl input.in{padding:3px 4px}
+  #agg-tbl input.num{width:64px}
+  #agg-tbl .note{line-height:1.3}
+  .tpl-name:has(input){white-space:normal}
+  .tpl-break{flex:1 0 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .dup{color:#b4231b;font-size:11px;font-weight:700}
   /* 給油表 */
   .giyu-head{display:flex;align-items:center;gap:20px;border:2px solid #333;border-bottom:none;padding:8px 12px}
   .giyu-title{font-size:18px;font-weight:800;flex:1;text-align:center;letter-spacing:2px}
@@ -206,7 +219,7 @@
   <section class="tab" id="tab-nippou">
     <div class="card">
       <h2>日報（蓄積）</h2>
-      <p class="hint">GPS取込→集計→「日報に保存」で、運転手ごとの日報がここに日々たまります（この端末に保存）。本番では共有できるデータベース（スプレッドシート＋GAS等）に置き換えます。将来はここから月次の配布資料・給与明細まで出します。</p>
+      <p class="hint">GPS取込→集計→「日報に保存」で、運転手ごとの日報がここに日々たまります（スプレッドシートの「日報集計」に保存）。間違いは各行の<b>「編集」</b>で直せます。直した内容はスプレッドシートと配布資料にも反映されます。</p>
       <div id="nippou-body"></div>
     </div>
   </section>
@@ -333,6 +346,7 @@
         <label style="flex:1 1 200px">備考 <input class="in" id="sg-note" placeholder="備考" style="width:100%"></label>
         <button class="btn" onclick="addSagyou()">＋ 登録</button>
       </div>
+      <datalist id="dl-people"></datalist>
       <datalist id="sg-names"></datalist>
       <datalist id="sg-machines"></datalist>
       <div class="row" style="margin:12px 0 8px">
@@ -563,7 +577,8 @@ function fromGasSagyou(rows){ return (rows||[]).map(function(r,i){ return {id:'s
 function toGasSagyou(){ return SAGYOU.map(function(r){ return {date:r.日付,name:r.名前,yoru:r.昼夜,start:r.開始,end:r.終了,'break':r.休憩,machine:r.機械,work:r.作業,memo:r.備考,hours:r.時間}; }); }
 function fromGasWlog(rows){ return (rows||[]).map(function(r){ return {company:r.company,日付:normDate(r.date),name:r.name,yoru:r.yoru,job:r.job}; }); }
 function toGasWlog(){ return WLOG.map(function(r){ return {company:r.company,date:r.日付,name:r.name,yoru:r.yoru,job:r.job}; }); }
-function fromGasNippou(rows){ return (rows||[]).map(function(r){ return {基準日:normDate(r.date),昼夜:r.yoru,運転手:r.driver,車両:r.reg,機種:r.kisyu,会社:r.company,出勤:r.st,終了:r.en,時間:Number(r.hours)||0,区分:r.kubun,単価:Number(r.tanka)||0,金額:Number(r.money)||0}; }); }
+function hmNorm(v){ var m=String(v==null?'':v).match(/(\d{1,2}):(\d{2})/); return m?pad(+m[1])+':'+m[2]:''; }
+function fromGasNippou(rows){ return (rows||[]).map(function(r){ return {基準日:normDate(r.date),sheetDate:String(r.date==null?'':r.date),昼夜:r.yoru,運転手:r.driver,車両:r.reg,機種:r.kisyu,会社:r.company,出勤:hmNorm(r.st),終了:hmNorm(r.en),時間:Number(r.hours)||0,区分:r.kubun,単価:Number(r.tanka)||0,金額:Number(r.money)||0}; }); }
 function toGasNippou(){ return SAVED.map(function(r){ return {date:r.基準日,yoru:r.昼夜,driver:r.運転手,reg:r.車両,kisyu:r.機種,company:r.会社,st:r.出勤,en:r.終了,hours:r.時間,kubun:r.区分,tanka:r.単価,money:r.金額}; }); }
 async function syncFromGAS(){
   setGasStatus('loading'); _gasSyncing=true;
@@ -1351,7 +1366,7 @@ function renderTemplate(pname){
   var list=ROSTER_FULL.filter(function(r){ return pred(r) && r.area!=='緊急'; });
   var unconf=list.filter(function(r){ return !isConfirmed(r,gps); }).length;
   var html='<div class="tpl-head"><b>'+esc(pname)+' テンプレート照合</b>'
-    +'<div class="note">ピンク＝まだ確認できていない項目。機械はGPSで自動。<b>不足</b>（GPSの走行なし）のオペも、仮登録して出勤/終了を入力できます。仮登録した人は<b>乗った車両・機械</b>も選べます。助手・誘導はオペの時間が初期値で入り、途中離脱なら出勤/終了を直せます。平面/横断/ペガスは出勤終了を入力。</div>'
+    +'<div class="note">ピンク＝まだ確認できていない項目。機械はGPSで自動。<b>不足</b>（GPSの走行なし）のオペも、仮登録して出勤/終了を入力できます。仮登録した人は<b>乗った車両・機械</b>も選べます。<b>違う人が乗った時は、名前の欄を書き換えてください。</b>助手・誘導はオペの時間が初期値で入り、途中離脱なら出勤/終了を直せます。平面/横断/ペガスは出勤終了を入力。</div>'
     +'<div class="row" style="margin-top:6px"><span class="pill warn">未確認 '+unconf+'</span></div></div>';
   list.forEach(function(r){
     if(r.gs) html+='<div class="tpl-block">'+esc(r.label||'（担当）')+'</div>';
@@ -1359,16 +1374,20 @@ function renderTemplate(pname){
     var man=MANUAL[r.id];
     var ope=isOpeRole(r.role);
     var pink = !cg && !man;
-    var right;
+    var right, extra='', nameHtml=esc(r.name||'')+(r.sub?'<span class="note">（予備 '+esc(r.sub)+'）</span>':'');
+    function nameInput(v, fn){ return '<input class="in" list="dl-people" value="'+esc(v)+'" title="別の人に変えられます（空にすると元の人に戻ります）" onchange="'+fn+'(\''+r.id+'\',this.value)">'+(nk(v)!==nk(r.name)?'<span class="note" style="display:block">元：'+esc(r.name)+'</span>':''); }
     if(cg){
+      var ds=driversOf(gpsRowsFor(r.name));
+      nameHtml=ds.length<=1?nameInput(ds[0]||'','setTplDriver'):esc(ds.map(function(d){return d||'未割当';}).join('・'));
       right='<span class="tpl-ok">✓ GPS</span>';
     } else if(man){
-      right='<span class="tpl-time">'
-        +'<input type="time" class="in" value="'+esc(man.start||'')+'" onchange="setManualTime(\''+r.id+'\',\'start\',this.value)">'
+      nameHtml=nameInput(man.name,'setManualName');
+      right='<button class="btn sec xs" onclick="manualReg(\''+r.id+'\')" title="仮登録を取り消す">×</button>';
+      extra='<div class="tpl-break"><span class="tpl-time"><input type="time" class="in" value="'+esc(man.start||'')+'" onchange="setManualTime(\''+r.id+'\',\'start\',this.value)">'
         +'〜<input type="time" class="in" value="'+esc(man.end||'')+'" onchange="setManualTime(\''+r.id+'\',\'end\',this.value)">'
         +' <b>'+(Number(man.hours)||0).toFixed(1)+'h</b>'
         +(man.ope?'<span class="note">継承:'+esc(man.ope)+'</span>':'')
-        +' <button class="btn sec xs" onclick="manualReg(\''+r.id+'\')">×</button></span>';
+        +'</span></div><div class="tpl-break"><span class="note">車両</span>'+machineSelect(r.id,man)+'</div>';
     } else if(ope && !timeInputRow(r,gps)){
       right='<span class="tpl-miss">不足</span> <button class="btn sec xs" onclick="manualReg(\''+r.id+'\')">仮登録</button>';
     } else {
@@ -1376,10 +1395,50 @@ function renderTemplate(pname){
     }
     html+='<div class="tpl-row'+(pink?' pink':'')+'">'
       +'<span class="tpl-role">'+esc(r.role||'')+'</span>'
-      +'<span class="tpl-name">'+esc(r.name||'')+(r.sub?'<span class="note">（予備 '+esc(r.sub)+'）</span>':'')+'</span>'
-      + right + (man&&!cg?'<div style="flex:1 0 100%;display:flex;align-items:center;gap:6px"><span class="note">車両</span>'+machineSelect(r.id,man)+'</div>':'') + '</div>';
+      +'<span class="tpl-name">'+nameHtml+'</span>'
+      + right + extra + '</div>';
   });
   host.innerHTML=html;
+}
+// 人の候補（従業員・個人契約・名簿）
+function fillPeople(){
+  var el=document.getElementById('dl-people'); if(!el) return; var seen={};
+  (MD.emp||[]).concat(MD.contract||[], ROSTER_FULL).forEach(function(x){ if(x.name) seen[x.name]=1; });
+  el.innerHTML=Object.keys(seen).map(function(n){ return '<option value="'+esc(n)+'">'; }).join('');
+}
+// テンプレート行の担当機械のGPS行（予備車は、主の機械の走行がない時だけ見る）
+function gpsRowsFor(name){
+  var out=[];
+  MACHINES_ALL.forEach(function(m){ if(m.driver!==name) return;
+    for(var i=0;i<m.nums.length;i++){ var n=normNumOnly(m.nums[i]);
+      var h=RAW.filter(function(x){ return x.take && normNumOnly(gpsNum(x.登録))===n; }); if(h.length){ out=out.concat(h); break; } } });
+  return out;
+}
+function driversOf(rows){ var s={}; rows.forEach(function(x){ s[x.driver||'']=1; }); return Object.keys(s); }
+function refreshImport(){
+  var ps=document.getElementById('pattern-sel');
+  renderCushion(); renderTemplate(ps?ps.value:''); aggregate();
+}
+// 仮登録した人の差し替え（空にするとテンプレートの人に戻る）
+function setManualName(id, val){
+  var e=MANUAL[id], r=ROSTER_FULL.find(function(x){return x.id===id;}); if(!e) return;
+  e.name=String(val||'').trim()||(r?r.name:''); delete AGG_OV['M|'+id];
+  refreshImport();
+}
+// GPSで確認できたオペの差し替え
+function setTplDriver(id, val){
+  var r=ROSTER_FULL.find(function(x){return x.id===id;}); if(!r) return;
+  var v=String(val||'').trim()||r.name;
+  gpsRowsFor(r.name).forEach(function(x){ x.driver=v; });
+  refreshImport();
+}
+// 集計表の運転手欄からの差し替え
+function setAggDriver(i, val){
+  var g=AGG[i]; if(!g) return;
+  if(g.manual){ setManualName(g.rid, val); return; }
+  var v=String(val||'').trim();
+  RAW.forEach(function(x){ if(g.ids[x.id]) x.driver=v; });
+  refreshImport();
 }
 // 仮登録の車両：登録番号 → 機械マスタの行
 function machineByReg(reg){ return reg?(MD.machine||[]).find(function(m){ return normReg(m.reg)===normReg(reg); }):null; }
@@ -1419,9 +1478,12 @@ function manualReg(id){
         kubun:'社員',tanka:800,start:'',end:'',hours:0};
     } else {
       // 助手・誘導・伴走：オペ（同じ機械）のGPS時間を初期値に入れ、開始終了は編集可
-      var t=opeTimesFor(r.blockOpe), yd=opeYoru(r.blockOpe);
+      // （オペが差し替わっていても、その機械の時間を使う。GPSがなければ仮登録したオペの時間）
+      var gr=gpsRowsFor(r.blockOpe), act=gr.length?(gr[0].driver||r.blockOpe):r.blockOpe;
+      var t=opeTimesFor(act), yd=opeYoru(act);
+      if(!t.start){ var or=ROSTER_FULL.find(function(x){ return x.gs&&x.block===r.block; }), om=or&&MANUAL[or.id]; if(om){ t={start:om.start,end:om.end}; yd=om.昼夜; act=om.name; } }
       MANUAL[id]={rid:id,type:'time',基準日:base,昼夜:yd,name:r.name,role:r.role,block:r.block,
-        kubun:'社員',tanka:600,start:t.start,end:t.end,hours:hmHours(t.start,t.end),ope:r.blockOpe};
+        kubun:'社員',tanka:600,start:t.start,end:t.end,hours:hmHours(t.start,t.end),ope:act};
     }
   }
   if(MANUAL[id]){ MANUAL[id].reg=MANUAL[id].defReg=defaultReg(r.block); }
@@ -1539,6 +1601,11 @@ function rosterOrder(g){
     var im=ROSTER_FULL.findIndex(function(r){return r.id===g.rid;});
     return im>=0?im:9999;
   }
+  // 乗った機械の位置を優先（人を差し替えても並びが変わらない）
+  var pos=9999;
+  Object.keys(g.regs||{}).forEach(function(reg){ var n=normNumOnly(gpsNum(reg));
+    MACHINES_ALL.forEach(function(m){ if(m.nums.some(function(v){return normNumOnly(v)===n;})){ var k=ROSTER_FULL.findIndex(function(r){return r.name===m.driver;}); if(k>=0&&k<pos) pos=k; } }); });
+  if(pos<9999) return pos;
   var ig=ROSTER_FULL.findIndex(function(r){return r.name===g.driver;});
   return ig>=0?ig:9998;  // 名簿にない運転手（余分など）は末尾
 }
@@ -1549,11 +1616,11 @@ function aggregate(){
     var drv = x.driver || '';
     // 運転手が割当済み→運転手で集計（1人1日1昼夜＝1件、複数台乗っても1件）／未割当→車両ごと（割り当てを促す）
     var key = drv ? ('D|'+drv+'|'+x.基準日+'|'+x.昼夜) : ('V|'+x.登録+'|'+x.基準日+'|'+x.昼夜);
-    if(!groups[key]) groups[key]={driver:drv,基準日:x.基準日,昼夜:x.昼夜,key:key,st:x.走開,en:x.走終,mach:{},regs:{},kisyu:{},kaisha:{}};
+    if(!groups[key]) groups[key]={driver:drv,基準日:x.基準日,昼夜:x.昼夜,key:key,st:x.走開,en:x.走終,mach:{},ids:{},regs:{},kisyu:{},kaisha:{}};
     var g=groups[key];
     if(x.走開&&(!g.st||x.走開<g.st)) g.st=x.走開;
     if(x.走終&&(!g.en||x.走終>g.en)) g.en=x.走終;
-    if(x.登録) g.regs[x.登録]=1; if(x.機種) g.kisyu[x.機種]=1; g.mach[x.登録+'|'+x.機種]=x; if(x.会社) g.kaisha[x.会社]=1;
+    if(x.登録) g.regs[x.登録]=1; if(x.機種) g.kisyu[x.機種]=1; g.mach[x.登録+'|'+x.機種]=x; g.ids[x.id]=1; if(x.会社) g.kaisha[x.会社]=1;
   });
   AGG=Object.keys(groups).map(function(k){
     var g=groups[k];
@@ -1593,23 +1660,21 @@ function aggregate(){
   document.getElementById('card-agg').style.display='';
 }
 function renderAgg(){
-  var html='<tr><th>基準日</th><th>昼夜</th><th>車両</th><th>機種</th><th>会社</th><th>運転手</th><th>出勤</th><th>終了</th><th>労働時間</th><th>区分</th><th>単価</th><th>金額</th></tr>';
+  fillPeople();
+  // 同じ日・同じ昼夜に同じ人が2行以上あれば知らせる（会社名だけの行は除く）
+  var cnt={}; AGG.forEach(function(g){ if(g.driver&&!canonCompany(g.driver)){ var k=nk(g.driver)+g.基準日+g.昼夜; cnt[k]=(cnt[k]||0)+1; } });
+  var html='<tr><th>日付</th><th>車両・機種</th><th>運転手</th><th>会社</th><th>出勤〜終了</th><th>時間</th><th>区分</th><th>単価</th><th>金額</th></tr>';
   AGG.forEach(function(g,i){
-    var vehCell = g.manual ? '<td><span class="tag nichi">手入力</span>'+(g.登録!=='(非GPS)'?'<div class="mono">'+esc(g.登録)+'</div>':'')+'</td>' : '<td class="mono">'+esc(g.登録)+'</td>';
-    // 手入力行は出勤・終了を直接編集でき、労働時間は自動計算
-    var stCell, enCell, timeCell;
-    if(g.manual){
-      stCell='<td><input type="time" class="in" style="width:104px" value="'+esc(g.stStr||'')+'" onchange="setAggTime('+i+',\'start\',this.value)"></td>';
-      enCell='<td><input type="time" class="in" style="width:104px" value="'+esc(g.enStr||'')+'" onchange="setAggTime('+i+',\'end\',this.value)"></td>';
-      timeCell='<td class="right mono">'+g.hours.toFixed(1)+'</td>';
-    } else {
-      stCell='<td class="mono">'+esc(fmtHM(g.st))+'</td>';
-      enCell='<td class="mono">'+esc(fmtHM(g.en))+'</td>';
-      timeCell='<td class="right mono">'+g.hours.toFixed(1)+'</td>';
-    }
-    html+='<tr'+(g.manual?' style="background:#fff8ec"':'')+'><td class="mono">'+esc(g.基準日)+'</td><td style="text-align:center">'+esc(g.昼夜)+'</td>'+vehCell+'<td>'+esc(g.機種)+'</td><td>'+aggCompanyCell(g,i)+'</td><td>'+esc(g.driverDisp)+'</td>'
-      +stCell+enCell+timeCell
-      +'<td><select class="in" onchange="setAgg('+i+',\'kubun\',this.value)"><option'+(g.kubun==='社員'?' selected':'')+'>社員</option><option'+(g.kubun==='日額'?' selected':'')+'>日額</option></select> <span class="tag '+(g.kubun==='社員'?'sya':'nichi')+'">'+(g.kubun==='社員'?'時給':'日額')+'</span></td>'
+    var t=function(w,v){ return '<input type="time" class="in" style="width:92px;display:block;margin:1px 0" value="'+esc(v||'')+'" onchange="setAggTime('+i+',\''+w+'\',this.value)">'; };
+    var dup=cnt[nk(g.driver)+g.基準日+g.昼夜]>1;
+    html+='<tr'+(g.manual?' style="background:#fff8ec"':'')+'>'
+      +'<td class="mono" style="white-space:nowrap" title="'+esc(g.基準日)+'">'+esc(normDate(g.基準日).slice(5).replace('-','/'))+' '+esc(g.昼夜)+'</td>'
+      +'<td><span class="mono">'+(g.manual?'<span class="tag nichi">手入力</span> '+(g.登録!=='(非GPS)'?esc(g.登録):''):esc(g.登録))+'</span><div class="sub">'+esc(g.機種)+'</div></td>'
+      +'<td><input class="in" list="dl-people" style="width:112px" value="'+esc(g.driver||'')+'" placeholder="未割当" title="別の人に変えられます" onchange="setAggDriver('+i+',this.value)">'+(dup?'<div class="dup">同じ人が複数行</div>':'')+'</td>'
+      +'<td>'+aggCompanyCell(g,i)+'</td>'
+      +'<td class="mono" style="white-space:nowrap">'+(g.manual?t('start',g.stStr)+t('end',g.enStr):esc(fmtHM(g.st))+'〜'+esc(fmtHM(g.en)))+'</td>'
+      +'<td class="right mono">'+g.hours.toFixed(1)+'</td>'
+      +'<td><select class="in" title="社員＝時給×時間／日額＝単価×1出動" onchange="setAgg('+i+',\'kubun\',this.value)"><option'+(g.kubun==='社員'?' selected':'')+'>社員</option><option'+(g.kubun==='日額'?' selected':'')+'>日額</option></select></td>'
       +'<td><input class="in num" value="'+g.tanka+'" onchange="setAgg('+i+',\'tanka\',this.value)"><div class="note"'+(g.tmiss?' style="color:#b4231b;font-weight:700"':'')+'>'+esc(g.tsrc)+'</div></td>'
       +'<td class="right mono">¥'+money(g).toLocaleString()+'</td></tr>';
   });
@@ -1623,8 +1688,9 @@ function renderAgg(){
 }
 function aggCompanyCell(g,i){
   var names=(MD.company||[]).map(function(r){return r.name;}).filter(Boolean);
+  var abbr={}; (MD.company||[]).forEach(function(r){ if(r.abbr) abbr[r.name]=r.abbr; });
   if(names.indexOf(g.会社)<0) names.unshift(g.会社||'');
-  return '<select class="in" style="max-width:170px" onchange="setAgg('+i+',\'company\',this.value)">'+names.map(function(n){ return '<option value="'+esc(n)+'"'+(n===g.会社?' selected':'')+'>'+esc(n||'（未設定）')+'</option>'; }).join('')+'</select>';
+  return '<select class="in" style="width:100px" title="'+esc(g.会社)+'" onchange="setAgg('+i+',\'company\',this.value)">'+names.map(function(n){ return '<option value="'+esc(n)+'"'+(n===g.会社?' selected':'')+'>'+esc(abbr[n]||n||'（未設定）')+'</option>'; }).join('')+'</select>';
 }
 // 会社・区分を変えたら単価マスタから引き直す。単価を直接入れたらその値を優先（空にすると単価マスタに戻る）
 function setAgg(i,key,val){
@@ -1708,17 +1774,119 @@ function exportCsv(){
   downloadCsv('GPS集計_'+normDate(AGG[0].基準日)+'.csv', head, rows);
 }
 function clearNippou(){ if(!confirm('保存した日報をすべて削除します。よろしいですか？')) return; SAVED=[]; try{ localStorage.setItem(LS_NIP,'[]'); }catch(e){} renderNippou(); }
+// ---- 日報の直接編集（1行ずつ。保存でスプレッドシートのその日の分を書き換える） ----
+let NIP_EDIT=null;      // {row:SAVEDの行, d:編集中の内容, busy, miss}
+let NIP_DAY='';         // 表示する日（''＝すべて）
+function nipSheetDate(r){ return r.sheetDate||r.基準日; }   // スプレッドシート上の日付の文字そのまま
+function nipToGas(r){ return {date:nipSheetDate(r),yoru:r.昼夜,driver:r.運転手,reg:r.車両,kisyu:r.機種,company:r.会社,st:r.出勤,en:r.終了,hours:r.時間,kubun:r.区分,tanka:r.単価,money:r.金額}; }
+function nipSig(list){ return list.map(function(r){ return [r.昼夜,r.運転手,r.車両,r.機種,r.会社,hmNorm(r.出勤),hmNorm(r.終了),Number(r.時間)||0,r.区分,Number(r.単価)||0,Number(r.金額)||0].join('\t'); }).sort().join('\n'); }
+function nipMoney(d){ return money({kubun:d.区分,tanka:Number(d.単価)||0,hours:Number(d.時間)||0}); }
+function nipEdit(i){
+  if(NIP_EDIT&&NIP_EDIT.busy) return;
+  ensureMD(); var row=SAVED[i]; if(!row) return;
+  NIP_EDIT={row:row,d:Object.assign({},row,{出勤:hmNorm(row.出勤),終了:hmNorm(row.終了)}),miss:''};
+  renderNippou(); var f=document.getElementById('nip-driver'); if(f) f.focus();
+}
+function nipCancel(){ NIP_EDIT=null; renderNippou(); }
+// 単価マスタから引き直す。ov＝人が選んだ会社・区分
+function nipDerive(ov){
+  var d=NIP_EDIT.d, k=String(d.機種||''), sets, cut=k.indexOf('／');
+  if(cut>=0) sets=[jobsFromRole(k.slice(0,cut),k.slice(cut+1),d.昼夜)];
+  else {
+    var ks=k.split(' / ');
+    sets=String(d.車両||'').split(' / ').map(function(reg,i){ var m=machineByReg(reg), j=m?jobsFromMachine(m.kisyu,d.昼夜):[]; return j.length?j:jobsFromMachine(ks[i]||ks[0],d.昼夜); });
+  }
+  AGG_OV['M|nip']=ov||{};
+  var g=applyTanka({key:'M|nip',driver:d.運転手==='（未割当）'?'':d.運転手}, sets, isMachine(k)?800:600);
+  delete AGG_OV['M|nip'];
+  d.会社=g.会社; d.区分=g.kubun; d.単価=g.tanka; NIP_EDIT.miss=g.tmiss?g.tsrc:'';
+}
+function nipSet(key,val){
+  if(!NIP_EDIT||NIP_EDIT.busy) return;
+  var d=NIP_EDIT.d; val=String(val==null?'':val).trim();
+  if(key==='時間'||key==='単価'){ var n=Number(nk(val).replace(/[,¥]/g,'')); if(!isNaN(n)&&n>=0){ d[key]=n; if(key==='単価') NIP_EDIT.miss=''; } }
+  else {
+    d[key]=val;
+    if(key==='出勤'||key==='終了'){ if(d.出勤&&d.終了) d.時間=hmHours(d.出勤,d.終了); }
+    else if(key==='運転手') nipDerive();
+    else if(key==='会社') nipDerive({company:val});
+    else if(key==='区分') nipDerive({company:d.会社,kubun:val});
+    else if(key==='昼夜') nipDerive({company:d.会社,kubun:d.区分});
+    else if(key==='車両'){
+      var m=machineByReg(val), cut=String(d.機種||'').indexOf('／');
+      if(m){ d.機種=(cut>=0?d.機種.slice(0,cut)+'／':'')+(m.kisyu||m.reg); }
+      nipDerive({company:d.会社,kubun:d.区分});
+    }
+  }
+  renderNippou();
+}
+async function nipCommit(del){
+  var E=NIP_EDIT; if(!E||E.busy) return;
+  if(_gasSyncing){ alert('スプレッドシートを読み込み中です。終わってからもう一度押してください。'); return; }
+  if(!del&&!E.d.運転手){ alert('運転手を入れてください。'); return; }
+  if(del&&!confirm(normDate(E.row.基準日)+' '+E.row.昼夜+' '+E.row.運転手+' の日報を1件削除します。よろしいですか？')) return;
+  var sd=nipSheetDate(E.row), same=function(r){ return nipSheetDate(r)===sd; };
+  E.busy=true; renderNippou(); setGasStatus('saving');
+  var fail=function(msg){ E.busy=false; setGasStatus('err'); renderNippou(); alert(msg); };
+  try{
+    // 他の端末で同じ日が直されていないか、書く前に確認する（上書き防止）
+    var cur=await gasGet({action:'read',token:GAS_TOKEN,key:'nippou'});
+    if(handleAuth(cur)){ E.busy=false; return; }
+    if(!cur||!cur.ok||!Array.isArray(cur.rows)){ fail('スプレッドシートを確認できなかったため、保存していません。もう一度お試しください。'); return; }
+    if(nipSig(fromGasNippou(cur.rows).filter(same))!==nipSig(SAVED.filter(same))){
+      NIP_EDIT=null; await syncFromGAS(); renderNippou();
+      alert('スプレッドシート側の内容がこの画面と違っていたため、保存せずに最新を読み込みました。内容を確認して、もう一度編集してください。'); return;
+    }
+    var nu=Object.assign({},E.d,{金額:nipMoney(E.d)}), out=[];
+    SAVED.filter(same).forEach(function(r){ if(r!==E.row) out.push(nipToGas(r)); else if(!del) out.push(nipToGas(nu)); });
+    var res=await gasReplaceWhere('nippou','date',sd,out);
+    if(handleAuth(res)){ E.busy=false; return; }
+    if(!res||!res.ok){ fail('保存に失敗しました。スプレッドシートの内容を確認してください。'); return; }
+    var i=SAVED.indexOf(E.row); NIP_EDIT=null;
+    if(i<0){ await syncFromGAS(); }
+    else { if(del) SAVED.splice(i,1); else SAVED[i]=nu; try{ localStorage.setItem(LS_NIP, JSON.stringify(SAVED)); }catch(e){} }
+    setGasStatus('saved'); setTimeout(function(){ setGasStatus('ok'); },1200);
+    renderNippou();
+  }catch(e){ fail('通信エラーのため、保存できたか確認できません。「☁」の表示を押して再読み込みし、内容を確認してください。'); }
+}
+function nipEditRow(){
+  var E=NIP_EDIT, d=E.d, dis=E.busy?' disabled':'';
+  function opt(list,v){ if(list.indexOf(v)<0) list=[v].concat(list); return list.map(function(o){ return '<option value="'+esc(o)+'"'+(o===v?' selected':'')+'>'+esc(o||'（未設定）')+'</option>'; }).join(''); }
+  function f(label,body){ return '<label>'+label+body+'</label>'; }
+  function inp(key,w,attr){ return '<input class="in"'+dis+' style="width:'+w+'px" value="'+esc(d[key])+'" '+(attr||'')+' onchange="nipSet(\''+key+'\',this.value)">'; }
+  function sel(key,list){ return '<select class="in"'+dis+' onchange="nipSet(\''+key+'\',this.value)">'+opt(list,d[key]||'')+'</select>'; }
+  return '<tr><td colspan="11" style="background:#fff8ec;white-space:normal"><b>'+esc(normDate(d.基準日))+' の日報を編集</b>'
+    +'<div class="sagyou-form">'
+    +f('昼夜',sel('昼夜',['昼','夜']))+f('運転手',inp('運転手',130,'id="nip-driver" list="dl-people"'))
+    +f('会社',sel('会社',(MD.company||[]).map(function(r){return r.name;}).filter(Boolean)))
+    +f('車両',inp('車両',170,'list="nip-regs"'))+f('機種・役割',inp('機種',220))
+    +f('出勤',inp('出勤',110,'type="time"'))+f('終了',inp('終了',110,'type="time"'))+f('時間(h)',inp('時間',64,'inputmode="decimal"'))
+    +f('区分',sel('区分',['社員','日額']))+f('単価',inp('単価',84,'inputmode="numeric"'))
+    +f('金額（自動）','<b class="mono" style="font-size:15px;padding:4px 0">¥'+nipMoney(d).toLocaleString()+'</b>')
+    +'</div>'+(E.miss?'<div class="note" style="color:#b4231b;font-weight:700;margin-top:6px">'+esc(E.miss)+'。単価を確認してください。</div>':'')
+    +'<div class="row" style="margin-top:10px"><button class="btn sm"'+dis+' onclick="nipCommit(false)">'+(E.busy?'保存中…':'保存')+'</button><button class="btn sec sm"'+dis+' onclick="nipCancel()">取消</button>'
+    +'<span class="note">運転手・会社・車両・区分を変えると単価マスタから引き直します。出勤・終了を変えると時間を計算し直します。</span><div class="spacer"></div>'
+    +'<button class="btn sec sm" style="color:#b4231b;border-color:#b4231b"'+dis+' onclick="nipCommit(true)">この行を削除</button></div></td></tr>';
+}
 function renderNippou(){
   var host=document.getElementById('nippou-body'); if(!host) return;
-  if(!SAVED.length){ host.innerHTML='<div class="empty">まだ保存された日報がありません。<br><br>GPS取込 → 集計 → 「日報に保存」で、ここに日々たまっていきます。<br><br><button class="btn" onclick="showTab(\'import\')">GPS取込へ ▶</button></div>'; return; }
-  var list=SAVED.slice().sort(function(a,b){ return (b.基準日+b.昼夜+b.運転手).localeCompare(a.基準日+a.昼夜+a.運転手,'ja'); });
-  var days={}; list.forEach(function(r){ days[r.基準日]=1; });
-  var th=list.reduce(function(s,r){return s+Number(r.時間);},0), mo=list.reduce(function(s,r){return s+Number(r.金額);},0);
-  var rows=list.map(function(r){
-    return '<tr><td class="mono">'+esc(r.基準日)+'</td><td style="text-align:center">'+esc(r.昼夜)+'</td><td>'+esc(r.運転手)+'</td><td class="mono">'+esc(r.車両)+'</td><td>'+esc(r.機種)+'</td><td class="mono">'+esc(r.出勤)+'</td><td class="mono">'+esc(r.終了)+'</td><td class="right mono">'+Number(r.時間).toFixed(1)+'</td><td><span class="tag '+(r.区分==='社員'?'sya':'nichi')+'">'+(r.区分==='社員'?'時給':'日額')+'</span></td><td class="right mono">¥'+Number(r.金額).toLocaleString()+'</td></tr>';
+  if(!SAVED.length){ NIP_EDIT=null; host.innerHTML='<div class="empty">まだ保存された日報がありません。<br><br>GPS取込 → 集計 → 「日報に保存」で、ここに日々たまっていきます。<br><br><button class="btn" onclick="showTab(\'import\')">GPS取込へ ▶</button></div>'; return; }
+  if(NIP_EDIT&&!NIP_EDIT.busy&&SAVED.indexOf(NIP_EDIT.row)<0) NIP_EDIT=null;   // 再読込で行が入れ替わったら編集をやめる
+  fillPeople();
+  var days={}; SAVED.forEach(function(r){ days[normDate(r.基準日)]=1; });
+  if(NIP_DAY&&!days[NIP_DAY]) NIP_DAY='';
+  var list=SAVED.map(function(r,i){ return {r:r,i:i,d:normDate(r.基準日)}; }).filter(function(o){ return !NIP_DAY||o.d===NIP_DAY; })
+    .sort(function(a,b){ return (b.d+b.r.昼夜).localeCompare(a.d+a.r.昼夜,'ja')||a.i-b.i; });
+  var th=list.reduce(function(s,o){return s+Number(o.r.時間);},0), mo=list.reduce(function(s,o){return s+Number(o.r.金額);},0);
+  var rows=list.map(function(o){
+    var r=o.r;
+    if(NIP_EDIT&&NIP_EDIT.row===r) return nipEditRow();
+    return '<tr><td class="mono" style="white-space:nowrap">'+esc(o.d)+'</td><td style="text-align:center">'+esc(r.昼夜)+'</td><td>'+esc(r.運転手)+'</td><td>'+esc(r.会社||'')+'</td><td><span class="mono">'+esc(r.車両)+'</span><div class="sub">'+esc(r.機種)+'</div></td><td class="mono" style="white-space:nowrap">'+esc(r.出勤)+'〜'+esc(r.終了)+'</td><td class="right mono">'+Number(r.時間).toFixed(1)+'</td><td><span class="tag '+(r.区分==='社員'?'sya':'nichi')+'">'+(r.区分==='社員'?'時給':'日額')+'</span></td><td class="right mono">'+(Number(r.単価)||0).toLocaleString()+'</td><td class="right mono">¥'+Number(r.金額).toLocaleString()+'</td><td><button class="btn sec xs" onclick="nipEdit('+o.i+')">編集</button></td></tr>';
   }).join('');
-  host.innerHTML='<div class="row" style="margin-bottom:8px"><span class="pill">'+Object.keys(days).length+'日分</span><span class="pill">'+list.length+'件</span><span class="pill">合計時間 '+round1(th).toFixed(1)+'h</span><span class="pill">合計金額 ¥'+mo.toLocaleString()+'</span><div class="spacer"></div><button class="btn sec sm" onclick="clearNippou()">全削除</button></div>'
-    +'<div class="tbl-wrap"><table><tr><th>基準日</th><th>昼夜</th><th>運転手</th><th>車両</th><th>機種</th><th>出勤</th><th>終了</th><th class="right">時間</th><th>区分</th><th class="right">金額</th></tr>'+rows+'</table></div>';
+  host.innerHTML='<datalist id="nip-regs">'+(MD.machine||[]).map(function(m){ return m.reg?'<option value="'+esc(m.reg)+'">'+esc(m.kisyu||'')+'</option>':''; }).join('')+'</datalist>'
+    +'<div class="row" style="margin-bottom:8px"><label>日付 <select class="in" onchange="NIP_DAY=this.value;renderNippou()"><option value="">すべて</option>'+Object.keys(days).sort().reverse().map(function(d){ return '<option'+(d===NIP_DAY?' selected':'')+'>'+esc(d)+'</option>'; }).join('')+'</select></label>'
+    +'<span class="pill">'+Object.keys(days).length+'日分</span><span class="pill">'+list.length+'件</span><span class="pill">合計時間 '+round1(th).toFixed(1)+'h</span><span class="pill">合計金額 ¥'+mo.toLocaleString()+'</span><div class="spacer"></div><button class="btn sec sm" onclick="clearNippou()">全削除</button></div>'
+    +'<div class="tbl-wrap"><table id="nip-tbl"><tr><th>基準日</th><th>昼夜</th><th>運転手</th><th>会社</th><th>車両・機種</th><th>出勤〜終了</th><th class="right">時間</th><th>区分</th><th class="right">単価</th><th class="right">金額</th><th></th></tr>'+rows+'</table></div>';
 }
 
 /* ========= 作業日報（簡易・手入力） ========= */
