@@ -32,7 +32,9 @@
   th{background:#f2f6fb;font-size:12px;color:#44556b}
   .mono{font-variant-numeric:tabular-nums}
   .right{text-align:right}
-  .wk-row{display:grid;grid-template-columns:1.3fr .8fr .8fr .8fr .6fr .7fr auto;gap:8px;align-items:center;margin-bottom:8px}
+  .tm{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+  .wk-row .tm select{width:auto;min-width:50px;padding:8px 2px}
+  .wk-row{display:grid;grid-template-columns:1.5fr .9fr 112px 112px .6fr .55fr auto;gap:8px;align-items:center;margin-bottom:8px}
   .steba-pick label{font-size:15px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
   .steba-pick input{margin-right:6px}
   .steba-pick label:has(input:checked){background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
@@ -106,7 +108,7 @@
           <input class="in" id="f-townkeibiHours" inputmode="decimal" placeholder="時間(8h超は残業)" style="max-width:150px">
         </div>
       </div>
-      <div class="fld"><label>入力者</label><input class="in" id="f-inputter" list="dl-names" placeholder="あなたの名前"></div>
+      <div class="fld"><label>入力者</label><select class="in name-sel" id="f-inputter" onchange="namePick(this)"></select></div>
     </div>
 
     <div class="card">
@@ -138,7 +140,6 @@
   </section>
 </div>
 
-<datalist id="dl-names"></datalist>
 
 <script>
 /* ===== 設定（本体アプリと同じスプレッドシート／トークン。捨場日誌はトークンのみで読み書き） ===== */
@@ -162,7 +163,46 @@ const STEBA={
 const KEIBI_KAISHA=['タウン警備'];   // 警備会社（増えたらここに追加）
 const KEIBI_KUBUN=['交通誘導員 A (昼)','交通誘導員 A (夜)','交通誘導員 B (昼)','交通誘導員 B (夜)'];  // タウン警備の区分（管理側マスタと同じ文言）
 const NINKU=['1.0','0.5','1.5'];
-const NAMES=['池田孝路','冨山和弘','菅沼憲一','佐井川彰吾','辻伸次','三木幸一','石岡伸也','畠山博企','村井陽介','丸一雅史','北山京平','大西靖生','土田航平','大野弘二','東出光','宮越紘平','三木操','佐々木剛志','石戸谷保信','野本健太郎','土蔵辰彦','荒川','久保','大畑','富山','佐々木','中屋敷','須藤','鈴木','真名瀬'];
+// 名前の一覧：従業員マスタ（番号・名前・区分）と個人契約マスタ（下請けの名前）から読み込む。読み込めない時は前回の分か、下の控えを使う
+let PEOPLE={emp:[['003','荒川幸男'],['005','大西靖生'],['006','菅沼憲一'],['008','久保弘師'],['010','佐井川彰吾'],['012','大畑隆司'],['013','富山和弘'],['015','三木幸一'],['019','佐々木剛志'],['020','大野弘二'],['022','辻伸次'],['028','中屋敷俊則'],['032','東出光'],['033','須藤恭平'],['034','丸一雅史'],['035','土田航平'],['037','畠山博企'],['040','石岡伸也'],['041','村井陽介'],['043','鈴木秀光'],['044','北山京平'],['046','真名瀬克仁'],['90','アイ・ムハンマド・アデリ・ユスフ'],['92','プディン・ヘルマワン'],['93','アセップ・ナツィル・マウラナ'],['100','久保智恵美','日額'],['103','石戸谷保信','日額'],['104','土蔵辰彦','日額'],['117','三木操','日額'],['118','宮越紘平','日額'],['119','野本健太郎','日額'],['120','難波','日額']].map(function(a){ return {no:a[0],name:a[1],kubun:a[2]||'社員'}; }),
+  sub:['佐々木翔太','佐々木蓮斗','熊谷歩','川上裕也','山谷獅王翔','佐々木聖哉'].map(function(n){ return {name:n,company:'剛建'}; })};
+try{ var _pc=JSON.parse(localStorage.getItem('steba_people')||'null'); if(_pc&&_pc.emp&&_pc.emp.length) PEOPLE=_pc; }catch(e){}
+function noNum(v){ var n=String(v||'').trim(); return /^\d+$/.test(n)?Number(n):1e9; }   // 番号なしは最後
+function kindOfEmp(e){ return e.kubun==='日額'?'アルバイト':(e.kubun==='下請け'?'下請け':'社員'); }
+// 社員（番号順）→アルバイト（番号順）→下請け
+function peopleGroups(){
+  var g={'社員':[],'アルバイト':[],'下請け':[]}, seen={};
+  PEOPLE.emp.map(function(e,i){ return {e:e,i:i}; }).sort(function(a,b){ return noNum(a.e.no)-noNum(b.e.no)||a.i-b.i; }).forEach(function(o){ var e=o.e; if(!e.name||seen[e.name]) return; seen[e.name]=1; g[kindOfEmp(e)].push({name:e.name,label:(e.no?e.no+'　':'')+e.name}); });
+  PEOPLE.sub.forEach(function(e){ if(!e.name||seen[e.name]) return; seen[e.name]=1; g['下請け'].push({name:e.name,label:e.name+(e.company?'（'+e.company+'）':'')}); });
+  return g;
+}
+function kindOf(name){ var g=peopleGroups(), k=Object.keys(g).filter(function(x){ return g[x].some(function(p){ return p.name===name; }); }); return k[0]||''; }
+function nameOptions(v){
+  var g=peopleGroups(), h='<option value="">（名前を選ぶ）</option>';
+  if(v&&!kindOf(v)) h+='<option value="'+esc(v)+'" selected>'+esc(v)+'</option>';   // 一覧にない人
+  Object.keys(g).forEach(function(k){ if(g[k].length) h+='<optgroup label="'+k+'">'+g[k].map(function(p){ return '<option value="'+esc(p.name)+'"'+(p.name===v?' selected':'')+'>'+esc(p.label)+'</option>'; }).join('')+'</optgroup>'; });
+  return h+'<option value="__other">＋ 一覧にない人を入力</option>';
+}
+function namePick(el){
+  if(el.value==='__other'){ var n=(prompt('名前を入力してください')||'').trim(); el.innerHTML=nameOptions(n||el.dataset.prev||''); }
+  el.dataset.prev=el.value;
+  var row=el.closest('.wk-row'), k=kindOf(el.value); if(row&&k) row.querySelector('.wk-kind').value=k;   // 種別も自動で合わせる
+}
+function setName(el,v){ el.innerHTML=nameOptions(v||''); el.dataset.prev=v||''; }
+async function loadPeople(){
+  try{
+    var r=await fetch(GAS_URL+'?action=names&token='+encodeURIComponent(GAS_TOKEN)), d=await r.json();
+    if(!d||!d.ok||!d.emp||!d.emp.length) return;
+    PEOPLE={emp:d.emp,sub:d.sub||[]}; try{ localStorage.setItem('steba_people',JSON.stringify(PEOPLE)); }catch(e){}
+    document.querySelectorAll('.name-sel').forEach(function(el){ if(document.activeElement!==el) setName(el,el.value); });   // 選んだ名前はそのまま
+  }catch(e){}
+}
+// 時刻の選択（時＋10分単位の分）
+function timeSel(cls,v){
+  var h=v.slice(0,2), m=v.slice(3), hs=''; for(var i=0;i<24;i++) hs+='<option'+(pad(i)===h?' selected':'')+'>'+pad(i)+'</option>';
+  return '<span class="tm '+cls+'"><select aria-label="時"><option value="">--</option>'+hs+'</select>:<select aria-label="分">'+['00','10','20','30','40','50'].map(function(x){ return '<option'+(x===m?' selected':'')+'>'+x+'</option>'; }).join('')+'</select></span>';
+}
+function timeGet(row,cls){ var a=row.querySelectorAll('.'+cls+' select'); return a[0].value?a[0].value+':'+a[1].value:''; }
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function pad(n){ return (n<10?'0':'')+n; }
@@ -202,7 +242,6 @@ function fillForm(){
   document.getElementById('f-townkeibiHours').value=KEIBI_HOURS_DEFAULT;
   function radios(host,name,arr){ document.getElementById(host).innerHTML=arr.map(function(v){return '<label><input type="radio" name="'+name+'" value="'+esc(v)+'">'+esc(v)+'</label>';}).join(''); }
   radios('f-tenki1','tenki1',TENKI); radios('f-setsuzoku','setsuzoku',SETSUZOKU); radios('f-tenki2','tenki2',TENKI);
-  document.getElementById('dl-names').innerHTML=NAMES.map(function(n){return '<option value="'+esc(n)+'">';}).join('');
   applySteba(init);
 }
 function currentSteba(){ var el=document.querySelector('input[name="steba"]:checked'); return el?el.value:Object.keys(STEBA)[0]; }
@@ -213,10 +252,11 @@ function applySteba(name){
   document.getElementById('full-fields').style.display=s.full?'':'none';
   document.getElementById('f-sagyou').innerHTML=(s.sagyou||[]).map(function(v){return '<label><input type="checkbox" value="'+esc(v)+'">'+esc(v)+'</label>';}).join('');
   var host=document.getElementById('wk-list'); host.innerHTML='';
-  (s.emp||[]).forEach(function(n){ addWk(n,'社員'); });
+  var no=function(n){ var e=PEOPLE.emp.find(function(x){ return x.name===n; }); return e?noNum(e.no):1e9; };
+  (s.emp||[]).slice().sort(function(a,b){ return no(a)-no(b); }).forEach(function(n){ addWk(n,kindOf(n)||'社員'); });   // 番号順
   (s.sub||[]).forEach(function(n){ addWk(n,'下請け'); });
   if(!host.children.length){ addWk('','社員'); addWk('','社員'); }
-  document.getElementById('f-inputter').value = s.inputter||'';   // 入力者のデフォルト（ステバ別）
+  setName(document.getElementById('f-inputter'), s.inputter);   // 入力者のデフォルト（ステバ別）
   document.getElementById('steba-note').textContent = s.full
     ? 'テクノ捨場：天気・接続・作業・日搬入量・燃料あり。デフォルトの作業員（社員3名・下請け5名）が入ります。不要な人は×で消せます。'
     : 'もみじ台南捨場：日付とタウン警備のみ。作業員は手入力で追加してください。';
@@ -224,10 +264,10 @@ function applySteba(name){
 function addWk(name,kind){
   var div=document.createElement('div'); div.className='wk-row';
   var k=KINDS.indexOf(kind)>=0?kind:'社員';
-  div.innerHTML='<input list="dl-names" placeholder="氏名" class="wk-name" value="'+esc(name||'')+'">'
+  div.innerHTML='<select class="wk-name name-sel" onchange="namePick(this)">'+nameOptions(name||'')+'</select>'
     +'<select class="wk-kind">'+KINDS.map(function(v){return '<option'+(v===k?' selected':'')+'>'+v+'</option>';}).join('')+'</select>'
-    +'<input type="time" class="wk-start" value="08:00">'
-    +'<input type="time" class="wk-end" value="17:00">'
+    +timeSel('wk-start','08:00')
+    +timeSel('wk-end','17:00')
     +'<select class="wk-rest">'+REST_OPTS.map(function(v){return '<option'+(v==='1'?' selected':'')+'>'+v+'</option>';}).join('')+'</select>'
     +'<input inputmode="decimal" class="wk-ninku" value="1.0" style="text-align:right">'
     +'<button class="btn sec sm" onclick="this.parentNode.remove()">×</button>';
@@ -240,7 +280,7 @@ async function saveNisshi(){
   var date=document.getElementById('f-date').value, basho=document.getElementById('f-basho').value;
   if(!date||!basho){ saveMsg('日付と捨場は必須です。','#b4231b'); return; }
   var workers=[].map.call(document.querySelectorAll('#wk-list .wk-row'),function(r){
-    return {name:r.querySelector('.wk-name').value.trim(), kind:r.querySelector('.wk-kind').value, start:r.querySelector('.wk-start').value, end:r.querySelector('.wk-end').value, rest:r.querySelector('.wk-rest').value, ninku:r.querySelector('.wk-ninku').value};
+    return {name:r.querySelector('.wk-name').value.trim(), kind:r.querySelector('.wk-kind').value, start:timeGet(r,'wk-start'), end:timeGet(r,'wk-end'), rest:r.querySelector('.wk-rest').value, ninku:r.querySelector('.wk-ninku').value};
   }).filter(function(w){ return w.name; });
   var nid='N'+Date.now();
   var header={id:nid,date:date,basho:basho,tenki1:radioVal('tenki1'),setsuzoku:radioVal('setsuzoku'),tenki2:radioVal('tenki2'),
@@ -331,7 +371,7 @@ function showTab(name){
   document.getElementById('tab-list').style.display=(name==='list')?'':'none';
   if(name==='list' && !NISSAI.length) loadList();
 }
-function appStart(){ var l=document.getElementById('lock'); if(l) l.style.display='none'; fillForm(); }
+function appStart(){ var l=document.getElementById('lock'); if(l) l.style.display='none'; fillForm(); loadPeople(); }
 function tryUnlock(){
   var v=(document.getElementById('lock-pw')||{}).value||'';
   if(v===PAGE_PASSWORD){ try{sessionStorage.setItem('steba_auth','1');}catch(e){} appStart(); }
