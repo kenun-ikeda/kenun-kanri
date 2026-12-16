@@ -594,7 +594,7 @@ function toGasNippou(){ return SAVED.map(function(r){ return {date:r.基準日,y
 // 機械マスタの訂正：登録番号をGPSに合わせる／既定運転手の表記
 function fixMachines(){
   var n=0, F={'札幌001る2015':'札幌030さ20-15','札幌000る125':'札幌002る125'};
-  (MD.machine||[]).forEach(function(m){ var t=F[normReg(m.reg)]; if(t){ m.reg=t; n++; } if(m.driver==='冨山和弘'){ m.driver='富山和弘'; n++; } });
+  (MD.machine||[]).forEach(function(m){ var t=F[normReg(m.reg)]; if(t){ m.reg=t; n++; } if(m.driver==='冨山和弘'){ m.driver='富山和弘'; n++; } if(normReg(m.reg)==='札幌001る7657'&&!m.driver){ m.driver='菅沼憲一'; m.area=m.area||'幹線'; n++; } });
   if(n){ mSave('machine'); pushMaster('machine'); }
 }
 async function syncFromGAS(){
@@ -1327,7 +1327,7 @@ function setDriver(id,v){ var x=RAW.find(function(r){return r.id===id;}); if(x){
 /* ========= 出動パターン（全線出動＝除雪ボードの新雪出動連絡 全線名簿より） ========= */
 // 機械→運転手。nums＝登録番号の数字（複数可／予備車含む）。area＝幹線/生活/歩道/横断/ペガス。
 const MACHINES_ALL = [
-  {label:'幹線・補助 官D',                 nums:[],            driver:'菅沼憲一',      area:'幹線'},
+  {label:'幹線・補助 官D/7657',                 nums:['7657'],            driver:'菅沼憲一',      area:'幹線'},
   {label:'幹線・補助 GD/6993',             nums:['6993'],      driver:'佐井川彰吾',    area:'幹線'},
   {label:'幹線・補助 GD/7032',             nums:['7032'],      driver:'辻伸次',        area:'幹線'},
   {label:'間口処理 TS/2017',               nums:['2017'],      driver:'剛建（蓮斗）',  area:'幹線'},
@@ -1377,7 +1377,7 @@ function applyPattern(){
 /* ===== パターンのテンプレート照合（機械＋人のチェック表） ===== */
 // 除雪ボードの全線名簿（40行）。gs=新枠（機械セットの先頭）。
 const ROSTER_RAW = [
-  [1,'幹線・補助 官D','オペ','菅沼憲一',''],
+  [1,'幹線・補助 官D/7657','オペ','菅沼憲一',''],
   [1,'幹線・補助 GD/6993','職員・オペ','佐井川彰吾',''],
   [0,'','助手','ギラン','土蔵'],
   [1,'幹線・補助 GD/7032','職員・オペ','辻伸次',''],
