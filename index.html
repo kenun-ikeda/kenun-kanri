@@ -109,16 +109,17 @@
   @media(max-width:1150px){ .imp-split{flex-direction:column} .imp-template{flex:1 1 auto;width:100%;position:static;max-height:none} }
   /* 集計表：横スクロールなしで収まるように詰める */
   .tm{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
+  .ov{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#fff} .ov.off{opacity:.55} .ov table{white-space:normal}
   .tm select.in{width:auto !important;min-width:46px;padding:4px 1px}
   #agg-tbl{white-space:normal}
-  #nip-tbl{white-space:normal}
+  #nip-tbl,#dbk-tbl,#dbk-sum{white-space:normal}
   #sgf-tbl th,#sgf-tbl td{padding:4px 4px}
   #sgf-tbl .in{width:100%;padding:5px 4px}
   #sgf-tbl .tm select.in{padding:5px 1px}
   #agg-tbl th,#agg-tbl td{padding:4px 5px;vertical-align:middle}
   #agg-tbl th{white-space:nowrap}
   #agg-tbl .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
-  #nip-tbl .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
+  #nip-tbl .sub,#dbk-tbl .sub,#dbk-sum .sub,#dbm-chk .sub,#dbm-chk2 .sub{font-size:10.5px;color:var(--muted);line-height:1.35}
   #agg-tbl select.in,#agg-tbl input.in{padding:3px 4px}
   #agg-tbl input.num{width:64px}
   #agg-tbl .note{line-height:1.3}
@@ -192,6 +193,7 @@
   <button data-tab="home" class="active" onclick="showTab('home')">ホーム</button>
   <button data-tab="dash" onclick="showTab('dash')">ダッシュボード</button>
   <button data-tab="nippou" onclick="showTab('nippou')">日報</button>
+  <button data-tab="doboku" onclick="showTab('doboku')">土木日報</button>
   <button data-tab="import" onclick="showTab('import')">GPS取込</button>
   <button data-tab="digitaco" onclick="showTab('digitaco')">デジタコ</button>
   <button data-tab="shikyu" onclick="showTab('shikyu')">支給計算</button>
@@ -241,6 +243,17 @@
       <p class="hint">間違いは各行の<b>「編集」</b>で直せます。直した内容はスプレッドシートにも保存されます。</p>
       <div id="nippou-body"></div>
     </div>
+  </section>
+
+  <!-- ====== 土木日報（Salesforceから取込） ====== -->
+  <section class="tab" id="tab-doboku">
+    <div class="card">
+      <h2>土木日報を取り込む（Salesforceのレポート）</h2>
+      <p class="hint">Salesforceから書き出した次の2つのExcelを、<b>同じ月で</b>ここにドロップしてください（1つずつ。種類は自動で見分けます）。同じ期間を取り込み直すと、新しい内容に置き換わります。<br><b>土木日報手当表</b>：除雪手当の金額 → 配布資料に反映　／　<b>土木日報集計【月報】</b>：開始・終了・現場・作業内容 → 下の「チェック結果」で間違いを探し、配布資料の作業内容にも使います。</p>
+      <div class="drop" id="dbk-drop">📄 ここに「土木日報手当表」または「土木日報集計【月報】」のExcelをドロップ ／ クリックで選択<input type="file" id="dbk-file" accept=".xlsx,.xls" style="display:none"></div>
+      <div id="dbk-info" class="note" style="margin-top:8px"></div>
+    </div>
+    <div id="dbk-body"></div>
   </section>
 
   <!-- ====== GPS取込 ====== -->
@@ -419,7 +432,7 @@
   <section class="tab" id="tab-haifu">
     <div class="card no-print-card">
       <h2>月次 配布資料（給与明細用）</h2>
-      <p class="hint">月と区分を選び、<b>印刷したい人にチェック</b>を入れて印刷してください。<b>手当（金額）のある人だけ</b>チェックできます。剛建・リモデルなど下請けの分は「外注・請求」に出ます。人は<b>社員／アルバイト</b>で絞り込めます。チェックした人が1人1ページで印刷されます。<span class="muted">※金額は GPS取込（機械除雪）＋デジタコ（運搬）＋捨場日誌＋作業日報 の実績を合算して表示。実績の無い人は「手当なし」になります。</span></p>
+      <p class="hint">月と区分を選び、<b>印刷したい人にチェック</b>を入れて印刷してください。<b>手当（金額）のある人だけ</b>チェックできます。剛建・リモデルなど下請けの分は「外注・請求」に出ます。人は<b>社員／アルバイト</b>で絞り込めます。チェックした人が1人1ページで印刷されます。<span class="muted">※金額は GPS取込（機械除雪）＋デジタコ（運搬）＋捨場日誌＋作業日報＋土木日報 の実績を合算して表示。実績の無い人は「手当なし」になります。</span></p>
       <div class="row no-print">
         <label>対象月 <input type="month" class="in" id="hf-month" onchange="renderHaifu()" style="width:150px"></label>
         <label>区分
@@ -501,6 +514,7 @@ function showTab(name){
   if(name==='master') buildMasterCard();
   if(name==='giyu') renderGiyu();
   if(name==='nippou') renderSagyou();
+  if(name==='doboku') renderDoboku();
   if(name==='digitaco') renderDigitaco();
   if(name==='shikyu') initShikyu();
   if(name==='haifu') initHaifu();
@@ -610,6 +624,7 @@ async function syncFromGAS(){
     if(d.wlog){ WLOG=fromGasWlog(d.wlog); saveWlog(); }
     if(d.nippou){ SAVED=fromGasNippou(d.nippou); try{localStorage.setItem(LS_NIP,JSON.stringify(SAVED));}catch(e){} }
     NISSHI = d.nisshi || NISSHI || [];                       // 捨場日誌（タウン警備の元データ）
+    if(d.doboku) dbkFromSync(d.doboku); if(d.dobokum) dbmFromSync(d.dobokum);                      // 土木日報
     NISSAI = d.nisshisai || NISSAI || [];                    // 捨場日誌明細（作業員→配布資料/支給計算）
     if(d.gaichujisseki){ GJ = d.gaichujisseki.map(fromGasGj); try{localStorage.setItem(LS_GJ,JSON.stringify(GJ));}catch(e){} }
     if(d.seikyu){ SEIKYU = d.seikyu.map(fromGasSeikyu); try{localStorage.setItem(LS_SEIKYU,JSON.stringify(SEIKYU));}catch(e){} }
@@ -1226,7 +1241,7 @@ function haifuData(name, kubunDisp, month){
   // 手当対象外（従業員マスタ 手当=×）は常に手当なし
   var pp=haifuPeople().find(function(x){return x.name===name;});
   if(pp && pp.teate==='×') return {rows:[], cnt:0, hours:0, money:0};
-  var rows=gpsRecordsFor(name, month).concat(digiRecordsFor(name, month)).concat(nisshiHaifuRecordsFor(name, month)).concat(sagyouHaifuRecordsFor(name, month));  // GPS＋デジタコ＋捨場 合算
+  var rows=gpsRecordsFor(name, month).concat(digiRecordsFor(name, month)).concat(nisshiHaifuRecordsFor(name, month)).concat(sagyouHaifuRecordsFor(name, month)).concat(dobokuHaifuRecordsFor(name, month));  // GPS＋デジタコ＋捨場 合算
   if(!rows.length) return {rows:[], cnt:0, hours:0, money:0};
   rows.sort(function(a,b){ return a.day-b.day || (a.昼夜<b.昼夜?-1:1); });
   var th=rows.reduce(function(s,r){return s+r.時間;},0), tm=rows.reduce(function(s,r){return s+r.金額;},0);
@@ -1244,6 +1259,7 @@ function initHaifu(){
     var mm=[]; if(DIGI&&DIGI.dates) DIGI.dates.forEach(function(d){ if(d) mm.push(String(d).slice(0,7)); });
     (SAVED||[]).forEach(function(r){ var d=normDate(r.基準日); if(d) mm.push(d.slice(0,7)); });
     SAGYOU.forEach(function(r){ if(r.日付) mm.push(String(r.日付).slice(0,7)); });
+    DOBOKU.forEach(function(r){ mm.push(r.date.slice(0,7)); });
     mm=mm.filter(Boolean).sort(); ms.value=mm.length?mm[mm.length-1]:'2026-12';
   }
   renderHaifu();
@@ -2092,10 +2108,376 @@ function renderNippou(){
       +'<td>'+(o.dest?'<span class="sub">'+esc(o.dest)+'</span>':'')+o.note.map(function(t){ return t==='手当対象外'?'<span class="sub">'+t+'</span>':'<div class="dup">'+esc(t)+'</div>'; }).join('')+'</td>'
       +'<td style="white-space:nowrap">'+(o.gps?'<span class="pill">GPS</span>':'<span class="pill warn">手入力</span>')+' <button class="btn sec xs"'+dis+' onclick="'+(o.gps?'nipEdit('+o.i+')':'sgEdit(\''+o.r.id+'\')')+'">編集</button></td></tr>';
   }).join('');
-  host.innerHTML=naiyoPanel()+'<datalist id="nip-regs">'+(MD.machine||[]).map(function(m){ return m.reg?'<option value="'+esc(m.reg)+'">'+esc(m.kisyu||'')+'</option>':''; }).join('')+'</datalist>'
+  var ovM=Object.keys(days).map(function(d){return d.slice(0,7);}).filter(function(v,i,a){return a.indexOf(v)===i;}).map(function(m){ return [m,dbmCheck(m).filter(function(x){return x.ov&&!x.ok;}).length]; }).filter(function(x){return x[1];});
+  host.innerHTML=(ovM.length?'<div class="card" id="nip-ov" style="background:#fdf1f1;border-color:#f3c0c0"><b style="color:#b4231b">同じ人の時間が重なっている日報があります。</b> '+ovM.map(function(x){ return '<button class="btn sec sm" onclick="DBK_WHO=\'\';DBK_MONTH=\''+x[0]+'\';showTab(\'doboku\')">'+x[0]+'：'+x[1]+'件を確認</button>'; }).join(' ')+'</div>':'')+naiyoPanel()+'<datalist id="nip-regs">'+(MD.machine||[]).map(function(m){ return m.reg?'<option value="'+esc(m.reg)+'">'+esc(m.kisyu||'')+'</option>':''; }).join('')+'</datalist>'
     +'<div class="row" style="margin-bottom:8px"><label>日付 <select class="in" onchange="NIP_DAY=this.value;renderNippou()"><option value="">すべて</option>'+Object.keys(days).sort().reverse().map(function(d){ return '<option'+(d===NIP_DAY?' selected':'')+'>'+esc(d)+'</option>'; }).join('')+'</select></label>'
     +'<span class="pill">'+Object.keys(days).length+'日分</span><span class="pill">'+list.length+'件</span><span class="pill">合計時間 '+round1(th).toFixed(1)+'h</span><span class="pill">配布資料 ¥'+sumH.toLocaleString()+'</span><span class="pill">下請け ¥'+sumS.toLocaleString()+'</span><div class="spacer"></div><button class="btn sec sm" onclick="exportNippouCsv()">⬇ CSV出力</button></div>'
     +'<div class="tbl-wrap"><table id="nip-tbl"><tr><th>日付</th><th>昼夜</th><th>氏名</th><th>会社</th><th>車両・作業</th><th>出勤〜終了</th><th class="right">時間</th><th>区分</th><th class="right">単価</th><th class="right">金額</th><th>反映先</th><th></th></tr>'+rows+'</table></div>';
+}
+
+/* ========= 土木日報（Salesforce「土木日報手当表」の取込） ========= */
+const LS_DBK='josetsu_doboku_v1', DBK_RATE=600;   // 除雪手当＝時間×600円
+const DBK_NUM=['kekkin','yukyu','kariage','touban','teate','zan','yoru','kyujitsu','cnt'];
+const DBK_HEAD={'欠勤日数':'kekkin','有給日数':'yukyu','借上(km)':'kariage','緊急当番':'touban','除雪手当':'teate','日中残業':'zan','夜手当':'yoru','休日日中時間':'kyujitsu','レコード件数':'cnt'};
+// {rows:[{date,name,day,company,…,src,use,memo}], local:スプレッドシートに未保存か}
+let DOBOKU=[], DBK_LOCAL=false, DBK_MONTH='', DBK_WHO='', _dbkBusy=false;
+try{ var _d0=JSON.parse(localStorage.getItem(LS_DBK)||'null'); if(_d0&&_d0.rows){ DOBOKU=_d0.rows; DBK_LOCAL=!!_d0.local; } }catch(e){}
+function dbkKeep(){ try{ localStorage.setItem(LS_DBK,JSON.stringify({rows:DOBOKU,local:DBK_LOCAL})); }catch(e){} dirty(); }
+function dbkNorm(rows){ return (rows||[]).map(function(r){ var o={date:normDate(r.date),name:String(r.name||''),day:r.day||'',company:r.company||'',src:r.src||'',use:r.use==='×'?'×':'○',memo:r.memo||''}; DBK_NUM.forEach(function(k){ o[k]=Number(r[k])||0; }); return o; }).filter(function(r){ return r.date&&r.name; }); }
+function dbkFromSync(rows){
+  if(!rows.length&&DBK_LOCAL&&DOBOKU.length) return;   // まだこの端末にしかない分を、空のシートで消さない
+  DOBOKU=dbkNorm(rows); DBK_LOCAL=false; dbkKeep();
+}
+function dbkHours(r){ return r.teate/DBK_RATE; }
+function dbkNight(r){ return r.yoru>0&&dbkHours(r)<=r.yoru; }   // 全部が夜の時間なら夜、それ以外は昼
+function dobokuHaifuRecordsFor(name, month){
+  var out=[], gm=tick('gmix',function(){ var o={}; GEPPO.forEach(function(g){ if(g.src!=='確認'&&g.hours>0){ var k=empName(g.name)+'|'+g.date; (o[k]=o[k]||[]).push(g); } }); return o; });
+  DOBOKU.forEach(function(r){
+    if(!(r.teate>0)||r.use==='×'||r.date.slice(0,7)!==month||empName(r.name)!==name) return;
+    function add(y,h,m,w){ out.push({day:Number(r.date.slice(8)),日付:r.date,昼夜:y,職種:'土木',現場:'除雪手当（'+(w||'土木日報')+'）',時間:h,金額:m,src:'土木日報'}); }
+    var g=gm[name+'|'+r.date]||[], h=g.reduce(function(a,x){return a+x.hours;},0);
+    if(g.length&&Math.abs(h*DBK_RATE-r.teate)<1) g.forEach(function(x){ add(x.yoru==='夜'?'夜':'昼',x.hours,Math.round(x.hours*DBK_RATE),x.genba); });   // 時間が合う日は、月報の1件ごとに分ける
+    else add(dbkNight(r)?'夜':'昼',dbkHours(r),r.teate,g.map(function(x){return x.genba;}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}).join('・'));
+  });
+  return out;
+}
+// Excel → 行。横に人ごとの9項目が並ぶ形を、日付×人の行に直す
+function dbkParse(rows){
+  var T=function(v){ return nk(v).replace(/[↑↓→]/g,''); }, hi=rows.findIndex(function(r){ return r.some(function(c){return T(c)==='日付';})&&r.some(function(c){return T(c)==='日区分';}); });
+  if(hi<2) throw new Error('見出しが見つかりません。Salesforceの「土木日報手当表」か「土木日報集計【月報】」のExcelか確認してください。');
+  var H=rows[hi], ni=-1, ci=-1, dc=H.findIndex(function(c){return T(c)==='日付';}), kc=H.findIndex(function(c){return T(c)==='日区分';});
+  for(var i=0;i<hi;i++) rows[i].forEach(function(c){ var t=T(c); if(/^名前\(DB用\)/.test(t)) ni=i; if(t==='会社名') ci=i; });
+  if(ni<0) throw new Error('名前の行が見つかりません。');
+  var cols=[], name='', comp='';
+  for(var c=kc+1;c<H.length;c++){
+    if(ci>=0&&T(rows[ci][c])) comp=String(rows[ci][c]).trim();
+    if(T(rows[ni][c])) name=T(rows[ni][c]).replace(/^\d+/,'');
+    var k=DBK_HEAD[T(H[c]).replace(/(合計|最大|平均|最小):?$/,'')];
+    if(k&&name&&!/^(合計|総計|小計)/.test(name)) cols.push({c:c,k:k,name:name,comp:comp});
+  }
+  if(!cols.some(function(x){return x.k==='teate';})) throw new Error('「除雪手当」の列が見つかりません。');
+  var by={}, dates=[];
+  rows.slice(hi+1).forEach(function(r){
+    var v=r[dc], d=v instanceof Date?v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate()):(/^\s*\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/.test(String(v))?normDate(String(v).trim()):''); if(!d) return; dates.push(d);
+    cols.forEach(function(x){ var k=d+'|'+x.name, o=by[k]||(by[k]={date:d,name:x.name,day:String(r[kc]||'').trim(),company:canonCompany(x.comp)||x.comp,src:'Salesforce',use:'○',memo:''}); o[x.k]=(o[x.k]||0)+(Number(r[x.c])||0); });
+  });
+  var out=dbkNorm(Object.keys(by).map(function(k){return by[k];})).filter(function(o){ return DBK_NUM.some(function(k){return o[k];}); });   // 記録のない日は除く
+  if(!out.length) throw new Error('日報の記録がありません。');
+  // 取り込む期間：レポートの検索条件（2026/12/01 ～ 2026/12/31）。なければ表の日付
+  var m=null; rows.slice(0,hi).forEach(function(r){ r.forEach(function(c){ m=m||String(c||'').match(/(\d{4}\/\d{1,2}\/\d{1,2})\s*[～〜~\-－]\s*(\d{4}\/\d{1,2}\/\d{1,2})/); }); });
+  dates.sort(); return {rows:out,from:m?normDate(m[1]):dates[0],to:m?normDate(m[2]):dates[dates.length-1]};
+}
+(function(){
+  var d=document.getElementById('dbk-drop'), f=document.getElementById('dbk-file');
+  d.onclick=function(){ f.click(); }; d.ondragover=function(e){ e.preventDefault(); d.classList.add('drag'); }; d.ondragleave=function(){ d.classList.remove('drag'); };
+  d.ondrop=function(e){ e.preventDefault(); d.classList.remove('drag'); if(e.dataTransfer.files[0]) dbkRead(e.dataTransfer.files[0]); };
+  f.onclick=function(e){ e.stopPropagation(); }; f.onchange=function(){ if(f.files[0]) dbkRead(f.files[0]); f.value=''; };
+})();
+function dbkRead(file){
+  var rd=new FileReader();
+  rd.onload=function(ev){
+    try{ ensureMD(); var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'}); var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}); if(dbmIs(rows)) dbmImport(dbmParse(rows),file.name); else dbkImport(dbkParse(rows),file.name); }
+    catch(err){ alert('取り込めませんでした：'+err.message); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+function dbkInfo(t,bad){ var e=document.getElementById('dbk-info'); if(e){ e.textContent=t; e.style.color=bad?'#b4231b':''; e.style.fontWeight=bad?'700':''; } }
+function dbkSig(rows){ return dbkNorm(rows).map(function(r){ return [r.date,r.name,r.day,r.company,r.src,r.use,r.memo].concat(DBK_NUM.map(function(k){return r[k];})).join('\t'); }).sort().join('\n'); }
+async function dbkFetch(key){ var c=await gasGet({action:'read',token:GAS_TOKEN,key:key||'doboku'}); if(handleAuth(c)) return {auth:false}; return (c&&c.ok&&Array.isArray(c.rows))?{ok:true,rows:c.rows}:{ok:false}; }
+// 全行を書き、読み直して入ったか確かめる。戻り値：'ok'／'none'（GASが未対応）
+async function dbkPush(rows,key,sig){
+  key=key||'doboku'; sig=sig||dbkSig; var res=await gasWrite(key,rows); if(handleAuth(res)) throw new Error('auth'); if(!res||!res.ok) return 'none';
+  var chk=await dbkFetch(key); return chk.ok&&sig(chk.rows)===sig(rows)?'ok':'none';
+}
+async function dbkImport(p, fname){
+  if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
+  _dbkBusy=true; dbkInfo('取り込み中…'); setGasStatus('saving'); var st='none';
+  try{
+    var cur=await dbkFetch(), base=cur.ok&&!(DBK_LOCAL&&!cur.rows.length)?dbkNorm(cur.rows):DOBOKU, old={};
+    base.forEach(function(r){ old[r.date+'|'+r.name]=r; });
+    p.rows.forEach(function(r){ var o=old[r.date+'|'+r.name]; if(o&&o.src==='Salesforce'){ r.use=o.use; r.memo=o.memo; } });   // 「配布資料に入れない」の印は引き継ぐ
+    var nu=base.filter(function(r){ return r.src!=='Salesforce'||r.date<p.from||r.date>p.to; }).concat(p.rows).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    if(cur.ok) st=await dbkPush(nu);
+    DOBOKU=nu;
+  }catch(e){ if(e&&e.message==='auth'){ _dbkBusy=false; return; } st='err'; }
+  if(st==='err'){ _dbkBusy=false; setGasStatus('err'); dbkInfo('通信エラーのため、取り込めたか確認できません。もう一度ドロップしてください（同じ期間は置き換わるので二重になりません）。',true); renderDoboku(); return; }
+  DBK_LOCAL=st!=='ok'; DBK_MONTH=p.rows[p.rows.length-1].date.slice(0,7); DBK_WHO=''; dbkKeep(); _dbkBusy=false; setGasStatus(st==='ok'?'ok':'err',st==='ok'?'':'⚠ 土木日報はこの端末だけに保存');
+  var names={}; p.rows.forEach(function(r){ names[r.name]=1; });
+  dbkInfo('【手当表】'+(fname||'')+'：'+Object.keys(names).length+'人・'+p.rows.length+'件（除雪手当 ¥'+p.rows.reduce(function(a,r){return a+r.teate;},0).toLocaleString()+'）を取り込みました。');
+  renderDoboku();
+}
+async function dbkUse(date,name,use){
+  if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); renderDoboku(); return; }
+  var nu=DOBOKU.map(function(r){ return r.date===date&&r.name===name?Object.assign({},r,{use:use?'○':'×'}):r; });
+  if(DBK_LOCAL){ DOBOKU=nu; dbkKeep(); renderDoboku(); return; }
+  _dbkBusy=true; setGasStatus('saving'); var msg='';
+  try{
+    var cur=await dbkFetch(); if(cur.auth===false) return; if(!cur.ok) throw 0;
+    if(dbkSig(cur.rows)!==dbkSig(DOBOKU)){ DOBOKU=dbkNorm(cur.rows); msg='スプレッドシート側の内容がこの画面と違っていたため、変更せずに最新を読み込みました。もう一度操作してください。'; }
+    else { if(await dbkPush(nu)!=='ok') throw 0; DOBOKU=nu; }
+    setGasStatus('ok');
+  }catch(e){ setGasStatus('err'); msg='保存できたか確認できませんでした。「☁」の表示を押して再読み込みし、内容を確認してください。'; }
+  finally{ _dbkBusy=false; dbkKeep(); renderDoboku(); if(msg) alert(msg); }
+}
+async function dbkUpload(){   // この端末だけにある分をスプレッドシートへ
+  if(_dbkBusy||_gasSyncing) return; _dbkBusy=true; setGasStatus('saving');
+  async function one(key,rows,sig){ try{ var c=await dbkFetch(key); if(c.ok&&c.rows.length) return 'has'; return c.ok?await dbkPush(rows,key,sig):'none'; }catch(e){ return 'none'; } }
+  var a=DBK_LOCAL?await one('doboku',DOBOKU,dbkSig):'ok', m=DBM_LOCAL?await one('dobokum',GEPPO,dbmSig):'ok';
+  if(a==='ok'){ DBK_LOCAL=false; dbkKeep(); } if(m==='ok'){ DBM_LOCAL=false; dbmKeep(); }
+  _dbkBusy=false; var ok=a==='ok'&&m==='ok'; setGasStatus(ok?'ok':'err'); renderDoboku();
+  alert(ok?'スプレッドシートに保存しました。':(a==='has'||m==='has'?'スプレッドシートに土木日報がすでに入っています。Excelをもう一度ドロップすると、同じ期間だけ置き換えて保存します。':'保存できませんでした。GASの追加と setupDoboku の実行、新しいバージョンのデプロイが済んでいるか確認してください。'));
+}
+/* ----- 月報（1件ごとの明細） ----- */
+const LS_DBM='josetsu_dobokum_v1', DBM_NUM=['brk','hours','days','yukyu'], DBM_TXT=['yoru','st','en','genba','sagyou','naiyo','other','kyuyu','src','memo'];
+const DBM_HEAD={'日付':'date','時間帯':'yoru','開始時間':'st','終了時間':'en','休憩時間':'brk','時間':'hours','日数':'days','土木現場':'genba','[作業]':'sagyou','作業内容':'naiyo','有給日数':'yukyu','その他':'other','給油車番':'kyuyu'};
+let GEPPO=[], DBM_LOCAL=false, DBM_SHOWOK=false, DBM_OPEN=false;   // src「確認」の行＝チェック結果を確認済みにした記録（memoに内容）
+try{ var _m0=JSON.parse(localStorage.getItem(LS_DBM)||'null'); if(_m0&&_m0.rows){ GEPPO=_m0.rows; DBM_LOCAL=!!_m0.local; } }catch(e){}
+function dbmKeep(){ try{ localStorage.setItem(LS_DBM,JSON.stringify({rows:GEPPO,local:DBM_LOCAL})); }catch(e){} dirty(); }
+function dbmNorm(rows){ return (rows||[]).map(function(r){ var o={date:normDate(r.date),name:String(r.name||'')}; DBM_TXT.forEach(function(k){ o[k]=String(r[k]==null?'':r[k]).trim(); }); o.st=hmNorm(o.st); o.en=hmNorm(o.en); DBM_NUM.forEach(function(k){ o[k]=Number(r[k])||0; }); return o; }).filter(function(r){ return r.date&&r.name; }); }
+function dbmSig(rows){ return dbmNorm(rows).map(function(r){ return [r.date,r.name].concat(DBM_TXT.map(function(k){return r[k];}),DBM_NUM.map(function(k){return r[k];})).join('\t'); }).sort().join('\n'); }
+function dbmFromSync(rows){ if(!rows.length&&DBM_LOCAL&&GEPPO.length) return; GEPPO=dbmNorm(rows); DBM_LOCAL=false; dbmKeep(); }
+function dbmHead(rows){ return rows.findIndex(function(r){ var t=r.map(function(c){return nk(c);}); return t.indexOf('開始時間')>=0&&t.indexOf('終了時間')>=0&&t.indexOf('日付')>=0; }); }
+function dbmIs(rows){ return dbmHead(rows)>=0; }
+function dbmParse(rows){
+  var hi=dbmHead(rows), H=rows[hi].map(function(c){ return nk(c).replace(/[↑↓]/g,''); }), nc=H.findIndex(function(t){return /^名前/.test(t);}), map=[];
+  H.forEach(function(t,i){ if(DBM_HEAD[t]) map.push([i,DBM_HEAD[t]]); }); if(nc<0) throw new Error('名前の列が見つかりません。');
+  var dc=map.find(function(m){return m[1]==='date';})[0], name='', out=[], tot=null;
+  rows.slice(hi+1).forEach(function(r){
+    var n=nk(r[nc]); if(/^(合計|総計)/.test(n)){ var h=map.find(function(m){return m[1]==='hours';}); if(h&&r[h[0]]!=='') tot=Number(r[h[0]]); name=''; return; } if(/^(小計|計数)/.test(n)) return;
+    if(n) name=n.replace(/^\d+/,''); var v=r[dc], d=v instanceof Date?v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate()):(/^\s*\d{4}[\/\-]/.test(String(v))?normDate(String(v).trim()):''); if(!d||!name) return;
+    var o={name:name,src:'Salesforce'}; map.forEach(function(m){ o[m[1]]=r[m[0]]; }); o.date=d;
+    ['st','en'].forEach(function(k){ if(typeof o[k]==='number'){ var t=Math.round((o[k]%1)*1440); o[k]=pad(Math.floor(t/60))+':'+pad(t%60); } }); out.push(o);
+  });
+  out=dbmNorm(out); if(!out.length) throw new Error('日報の記録がありません。');
+  var m=null; rows.slice(0,hi).forEach(function(r){ r.forEach(function(c){ m=m||String(c||'').match(/(\d{4}\/\d{1,2}\/\d{1,2})\s*[～〜~\-－]\s*(\d{4}\/\d{1,2}\/\d{1,2})/); }); });
+  var ds=out.map(function(o){return o.date;}).sort(), sum=out.reduce(function(a,o){return a+o.hours;},0);
+  return {rows:out,from:m?normDate(m[1]):ds[0],to:m?normDate(m[2]):ds[ds.length-1],sum:sum,diff:tot!=null&&Math.abs(tot-sum)>0.05?tot:null};
+}
+async function dbmImport(p, fname){
+  if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
+  _dbkBusy=true; dbkInfo('取り込み中…'); setGasStatus('saving'); var st='none';
+  try{
+    var cur=await dbkFetch('dobokum'), base=cur.ok&&!(DBM_LOCAL&&!cur.rows.length)?dbmNorm(cur.rows):GEPPO;
+    var nu=base.filter(function(r){ return r.src!=='Salesforce'||r.date<p.from||r.date>p.to; }).concat(p.rows).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    if(cur.ok) st=await dbkPush(nu,'dobokum',dbmSig); GEPPO=nu;
+  }catch(e){ _dbkBusy=false; if(e&&e.message==='auth') return; setGasStatus('err'); dbkInfo('通信エラーのため、取り込めたか確認できません。もう一度ドロップしてください（同じ期間は置き換わるので二重になりません）。',true); renderDoboku(); return; }
+  DBM_LOCAL=st!=='ok'; DBK_MONTH=p.rows.map(function(r){return r.date;}).sort().pop().slice(0,7); DBK_WHO=''; dbmKeep(); _dbkBusy=false; setGasStatus(st==='ok'?'ok':'err',st==='ok'?'':'⚠ 土木日報はこの端末だけに保存');
+  var names={}; p.rows.forEach(function(r){ names[r.name]=1; });
+  dbkInfo('【月報】'+(fname||'')+'：'+Object.keys(names).length+'人・'+p.rows.length+'件（合計 '+round1(p.sum)+'時間）を取り込みました。'+(p.diff!=null?'ただし、Excelの合計 '+p.diff+'時間と合いません。':''),p.diff!=null);
+  renderDoboku();
+}
+/* ----- チェック ----- */
+/* 時間の重なり：土木日報（月報）・GPS・手入力・捨場日誌を、同じ人どうしで1組ずつ比べる。GPSと手入力の時間はその場で直せる。
+   助手のGPS時間は機械が戻るまでの時間なので、市の除雪が終わって先に降りた人は、次の作業と重なって見える。 */
+let OVE=null;   // 時間を直している途中 {k:組の目印, s:'a'か'b', st, en}
+function ovSide(src,date,yoru,st,en,o){
+  st=hmNorm(st); en=hmNorm(en); date=normDate(date); if(!st||!en||st===en) return null;
+  var am=yoru==='夜'&&st<'12:00', odd=am||(yoru==='昼'&&st<'05:00');   // 夜で午前中始まり＝翌日の明け方
+  return Object.assign({src:src,date:date,yoru:yoru,st:st,en:en,sp:dbmSpan(date,st,en,am),alt:odd&&src!=='GPS'?dbmSpan(date,st,en,!am):null},o);
+}
+function ovText(x){ return x.src+' '+x.date.slice(5).replace('-','/')+' '+x.yoru+' '+x.st+'〜'+x.en+(x.work?' '+x.work:''); }
+function ovEditable(x){ return x.src==='GPS'||x.src==='手入力'; }
+function ovList(month){
+  return tick('ov'+month,function(){
+    var by={}, off={}, out=[], T={};
+    DOBOKU.forEach(function(r){ var k=empName(r.name)+'|'+r.date; T[k]=r; if(r.use==='×') off[k]=1; });
+    function add(n,x){ var e=empOf(n); if(e&&x) (by[e.name]=by[e.name]||[]).push(x); }
+    GEPPO.forEach(function(r){ if(r.src==='確認'||!(r.hours>0)||off[empName(r.name)+'|'+r.date]) return; add(r.name,ovSide('土木日報',r.date,r.yoru,r.st,r.en,{ref:r,work:r.genba||r.naiyo,hours:r.hours,money:Math.round(r.hours*DBK_RATE)})); });
+    SAVED.forEach(function(r){ add(r.運転手,ovSide('GPS',r.基準日,r.昼夜,r.出勤,r.終了,{ref:r,work:r.機種,joshu:/助手|誘導/.test(String(r.機種||'').split('／')[0]),hours:Number(r.時間)||0,money:Number(r.金額)||0})); });
+    sgAll().forEach(function(o){ add(o.name,ovSide('手入力',o.r.日付,o.r.昼夜,o.r.開始,o.r.終了,{ref:o.r,work:o.r.作業||o.r.機械,joshu:/助手|誘導/.test(o.r.作業||''),hours:Number(o.r.時間)||0,money:o.money})); });
+    (NISSAI||[]).forEach(function(r){ if(r.worker) add(r.worker,ovSide('捨場日誌',r.date,'昼',r.start,r.end,{ref:r,work:'捨場作業'})); });
+    Object.keys(by).forEach(function(n){ var L=by[n];
+      for(var i=0;i<L.length;i++) for(var j=i+1;j<L.length;j++){
+        var a=L[i], b=L[j], x=a.sp, y=b.sp, m; if(a.src==='土木日報'&&b.src==='土木日報') continue;   // 土木どうしは別のチェックで見る
+        m=dbmLap(x,y);
+        if(m<10&&a.date===b.date){ if(a.alt&&dbmLap(a.alt,y)>=10){ x=a.alt; m=dbmLap(x,y); } else if(b.alt&&dbmLap(x,b.alt)>=10){ y=b.alt; m=dbmLap(x,y); } }
+        if(m<10||(a.date.slice(0,7)!==month&&b.date.slice(0,7)!==month)) continue;
+        var o={name:n,min:m,a:a,b:b}; o.k=n+'|'+ovText(a)+'|'+ovText(b);
+        // 助手の側を、もう一方の作業に合わせて短くする案
+        [['a',a,x,y],['b',b,y,x]].some(function(q){ var me=q[1], p=q[2], z=q[3], hm=function(t){ t=((t%1440)+1440)%1440; return pad(Math.floor(t/60))+':'+pad(t%60); };
+          if(!me.joshu||!ovEditable(me)) return false;
+          if(z[0]>p[0]) o.fix={s:q[0],st:me.st,en:hm(z[0]),what:'終了',t:hm(z[0])}; else if(z[1]<p[1]) o.fix={s:q[0],st:hm(z[1]),en:me.en,what:'開始',t:hm(z[1])}; return !!o.fix; });
+        // 土木のその日の記録がこれ1件で、ほとんど重なっている＝同じ作業の二重登録かもしれない
+        var d=a.src==='土木日報'?a:(b.src==='土木日報'?b:null), t=d&&T[n+'|'+d.date];
+        if(d&&!o.fix&&t&&t.teate>0&&L.filter(function(v){return v.src==='土木日報'&&v.date===d.date;}).length===1&&m>=(d.sp[1]-d.sp[0])*0.6) o.same=t;
+        out.push(o);
+      } });
+    return out.sort(function(p,q){ return p.a.date.localeCompare(q.a.date); });
+  });
+}
+// 時間を変えた時の、新しい時間と金額
+function ovCalc(x,st,en){
+  if(x.src==='GPS'){ var d=Object.assign({},x.ref,{出勤:st,終了:en,時間:hmHours(st,en)}); return {hours:d.時間,money:nipMoney(d),d:d}; }
+  var r=Object.assign({},x.ref,{開始:st,終了:en,時間:round1(hmHours(st,en)-(Number(x.ref.休憩)||0))}); return {hours:r.時間,money:sgCalc(r).money,d:r};
+}
+function ovFind(i){ var q=_dbmG[i]; return q&&q.items[0].ov; }
+function ovSet(i,s,key,v){ var o=ovFind(i); if(!o||_dbkBusy) return; if(!OVE||OVE.k!==o.k||OVE.s!==s) OVE={k:o.k,s:s,st:o[s].st,en:o[s].en}; if(v) OVE[key]=v; renderDoboku(); }
+async function ovSave(i,s,st,en){
+  var o=ovFind(i); if(!o) return; var x=o[s], c=ovCalc(x,st,en);
+  if(_dbkBusy||_gasSyncing||_sgBusy||_nipSaving||(NIP_EDIT&&NIP_EDIT.busy)){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
+  if(st===en||!(c.hours>0)||c.hours>16){ alert('時間が '+c.hours+'時間になります。開始と終了を確認してください。'); return; }
+  _dbkBusy=true; renderDoboku();
+  try{
+    if(x.src==='GPS'){ if(SAVED.indexOf(x.ref)<0){ alert('日報が読み込み直されています。もう一度押してください。'); return; } SG_EDIT=null; NIP_EDIT={row:x.ref,d:c.d,miss:''}; await nipCommit(false); NIP_EDIT=null; }
+    else { var id=x.ref.id; await sgWrite(function(list){ return list.map(function(v){ return v.id===id?c.d:v; }); }); }
+  } finally { _dbkBusy=false; OVE=null; dirty(); renderDoboku(); }
+}
+function ovCard(o,i,ok,dis){
+  var E=OVE&&OVE.k===o.k?OVE:null, yen=function(v){ return v==null?'':'¥'+v.toLocaleString(); };
+  function row(s){
+    var x=o[s], ed=ovEditable(x)&&!ok, me=E&&E.s===s, c=me&&ovCalc(x,E.st,E.en);
+    return '<tr><td style="white-space:nowrap"><span class="pill'+(x.src==='手入力'?' warn':'')+'">'+x.src+'</span></td><td class="mono" style="white-space:nowrap">'+x.date.slice(5).replace('-','/')+' '+x.yoru+'</td><td>'+esc(x.work||'')+'</td>'
+      +'<td style="white-space:nowrap">'+(ed?timeSel(me?E.st:x.st,"ovSet("+i+",'"+s+"','st',VAL)",dis)+' 〜 '+timeSel(me?E.en:x.en,"ovSet("+i+",'"+s+"','en',VAL)",dis):'<span class="mono">'+x.st+' 〜 '+x.en+'</span>')+'</td>'
+      +'<td class="right mono">'+(x.hours==null?'':x.hours+'h')+(c?' → <b>'+c.hours+'h</b>':'')+'</td><td class="right mono">'+yen(x.money)+(c?' → <b>'+yen(c.money)+'</b>':'')+'</td>'
+      +'<td style="white-space:nowrap">'+(c?'<button class="btn xs"'+dis+' onclick="ovSave('+i+',\''+s+'\',\''+E.st+'\',\''+E.en+'\')">この時間で保存</button> <button class="btn sec xs"'+dis+' onclick="OVE=null;renderDoboku()">取消</button>':(ed||ok?'':'<span class="sub">'+(x.src==='土木日報'?'直す時はSalesforceで':'直す時は捨場日誌で')+'</span>'))+'</td></tr>';
+  }
+  var act='', x, c;
+  if(o.fix&&!ok){ x=o[o.fix.s]; c=ovCalc(x,o.fix.st,o.fix.en); if(c.hours>0) act+='<button class="btn sm ov-fix"'+dis+' onclick="ovSave('+i+',\''+o.fix.s+'\',\''+o.fix.st+'\',\''+o.fix.en+'\')">助手の'+o.fix.what+'を '+o.fix.t+' に直す（'+(c.money===x.money?yen(x.money)+' のまま':yen(x.money)+' → '+yen(c.money))+'）</button>'; }
+  if(o.same&&!ok) act+='<button class="btn sec sm"'+dis+' onclick="dbkUse(\''+o.same.date+'\',\''+esc(o.same.name)+'\',false)">同じ作業なので、土木日報の手当 '+yen(o.same.teate)+' を外す</button>';
+  return '<div class="ov'+(ok?' off':'')+'"><div class="row" style="margin-bottom:4px"><b>'+o.a.date.slice(5).replace('-','/')+'　'+esc(o.name)+'</b><span class="pill" style="background:#fde8e8;border-color:#f3c0c0;color:#b4231b">'+dbmH(o.min)+' 重なり</span>'+(o.fix&&!ok?'<span class="sub">助手を先に降りて、次の作業をしていた可能性があります</span>':'')+'</div>'
+    +'<div class="tbl-wrap"><table>'+row('a')+row('b')+'</table></div><div class="row" style="margin-top:6px">'+act+'<button class="btn sec sm"'+dis+' onclick="dbmOk('+i+','+(!ok)+')">'+(ok?'戻す':'このままでよい（確認済み）')+'</button></div></div>';
+}
+function dbmMin(t){ var m=String(t||'').match(/^(\d{2}):(\d{2})$/); return m?Number(m[1])*60+Number(m[2]):null; }
+function dbmSpan(date,st,en,next){ var a=dbmMin(st), b=dbmMin(en); if(a==null||b==null||a===b) return null; if(b<a) b+=1440; var o=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8))/60000+(next?1440:0); return [o+a,o+b]; }
+function dbmLap(x,y){ return x&&y?Math.max(0,Math.min(x[1],y[1])-Math.max(x[0],y[0])):0; }
+function dbmH(m){ return round1(m/60)+'時間'; }
+// GPS・手入力・捨場日誌の時間（夜勤で開始が午前中なら、基準日の翌日の時間とみなす）
+function dbmWorks(month){
+  return tick('works'+month,function(){
+    var o={}; function add(n,d,y,st,en,what,mo){ d=normDate(d); if(d.slice(0,7)!==month) return; var k=empName(n)+'|'+d; (o[k]=o[k]||[]).push({sp:dbmSpan(d,hmNorm(st),hmNorm(en),y==='夜'&&hmNorm(st)<'12:00'),t:what+' '+y+' '+hmNorm(st)+'〜'+hmNorm(en)+(mo?' ¥'+mo.toLocaleString():'')}); }
+    SAVED.forEach(function(r){ add(r.運転手,r.基準日,r.昼夜,r.出勤,r.終了,'GPS',Number(r.金額)||0); });
+    sgAll().forEach(function(x){ add(x.name,x.r.日付,x.r.昼夜,x.r.開始,x.r.終了,'手入力',x.money); });
+    (NISSAI||[]).forEach(function(r){ if(r.worker) add(r.worker,r.date,'昼',r.start,r.end,'捨場日誌',0); });
+    return o;
+  });
+}
+// 月報の1件と、ほかの日報の時間が重なるか（午前中始まりの夜は、当日・翌日のどちらの書き方も見る）
+function dbmHit(r,w){ return Math.max(dbmLap(dbmSpan(r.date,r.st,r.en,false),w.sp),r.yoru==='夜'&&r.st<'12:00'?dbmLap(dbmSpan(r.date,r.st,r.en,true),w.sp):0); }
+function dbmCheck(month){
+  var F=[], G=GEPPO.filter(function(r){return r.src!=='確認'&&r.date.slice(0,7)===month;}), T=DOBOKU.filter(function(r){return r.date.slice(0,7)===month;}), gd={}, td={}, W=dbmWorks(month);
+  function f(lv,code,r,msg,det){ F.push({lv:lv,code:code,date:r.date,name:empName(r.name),msg:msg,det:det||''}); }
+  function line(r){ return r.yoru+' '+(r.st?r.st+'〜'+r.en:'時刻なし')+' '+r.hours+'h'+(r.genba?' '+r.genba:''); }
+  G.forEach(function(r){ var k=empName(r.name)+'|'+r.date; (gd[k]=gd[k]||[]).push(r); }); T.forEach(function(r){ td[empName(r.name)+'|'+r.date]=r; });
+  G.forEach(function(r){
+    var sp=dbmSpan(r.date,r.st,r.en), z=sp?sp[1]-sp[0]:0;
+    if(sp&&Math.abs(z/60-r.brk-r.hours)>0.02) f(2,'時間',r,'開始・終了・休憩から計算した時間と合いません（計算 '+round1(z/60-r.brk)+'h／記録 '+r.hours+'h）',line(r)+' 休憩'+r.brk+'h');
+    if(!sp&&r.hours>0) f(2,'時刻',r,'時間は入っていますが、開始か終了がありません',line(r));
+    if(!r.hours&&!r.yukyu&&!/当番|欠勤|遅刻|早退/.test(r.other)) f(2,'空',r,'時間も有給も入っていない記録です',line(r)+(r.naiyo?' '+r.naiyo:''));
+    if(sp&&z>360&&r.brk<(r.hours>8?1:0.75)) f(1,'休憩',r,'休憩が'+(r.brk?r.brk+'時間だけです':'0時間です')+'（'+r.hours+'時間勤務）',line(r));
+    if(sp&&z<=360&&r.brk>=1) f(1,'短時間休憩',r,round1(z/60)+'時間の勤務から、休憩 '+r.brk+'時間が引かれています（本当に休んだか確認）',line(r));
+    if(r.hours>0&&(!r.genba||!r.naiyo)) f(1,'未入力'+(r.genba?'':'現場')+(r.naiyo?'':'内容'),r,(!r.genba&&!r.naiyo?'土木現場と作業内容':(!r.genba?'土木現場':'作業内容'))+'が入っていません',line(r));
+    if(r.st&&((r.yoru==='昼'&&(r.st>='18:00'||r.st<'05:00'))||(r.yoru==='夜'&&r.st>='08:00'&&r.st<'16:00'))) f(1,'昼夜',r,'時間帯が「'+r.yoru+'」ですが、開始が '+r.st+' です',line(r));
+  });
+  Object.keys(gd).forEach(function(k){
+    var L=gd[k], r0=L[0], h=0, y=0; L.forEach(function(r){ h+=r.hours; y+=r.yukyu; });
+    for(var i=0;i<L.length;i++) for(var j=i+1;j<L.length;j++){ var m=dbmLap(dbmSpan(L[i].date,L[i].st,L[i].en),dbmSpan(L[j].date,L[j].st,L[j].en)); if(m>0) f(2,'重複',r0,'土木日報どうしの時間が '+dbmH(m)+' 重なっています',line(L[i])+' ／ '+line(L[j])); }
+    if(y>0&&h/8+y>1.01) f(2,'有給',r0,'有給 '+y+'日と '+round1(h)+'時間の勤務が同じ日にあります',L.map(line).join(' ／ '));
+    var lg=L.filter(function(r){return r.hours>16;})[0];   // 夜勤の当番（13時間ほど）は1件なら正常とみなす
+    if(lg) f(2,'長時間',r0,'1件で '+lg.hours+'時間になっています（開始・終了の入力違いの可能性）',line(lg));
+    else if(h>=(L.filter(function(r){return r.hours>0;}).length>1?13:14)) f(1,'長時間',r0,'1日の合計が '+round1(h)+'時間です',L.map(line).join(' ／ '));
+    // 翌日の記録との重なり・連続勤務（午前中始まりの「夜」は日付が当日か翌日か決められないので見ない）
+    var nd=new Date(Date.UTC(+r0.date.slice(0,4),+r0.date.slice(5,7)-1,+r0.date.slice(8)+1)).toISOString().slice(0,10);
+    L.forEach(function(a){ (gd[k.split('|')[0]+'|'+nd]||[]).forEach(function(b){ if((a.yoru==='夜'&&a.st<'12:00')||(b.yoru==='夜'&&b.st<'12:00')) return; var x=dbmSpan(a.date,a.st,a.en), y=dbmSpan(b.date,b.st,b.en); if(!x||!y) return; var det=a.date.slice(5).replace('-','/')+' '+line(a)+' ／ '+nd.slice(5).replace('-','/')+' '+line(b), m=dbmLap(x,y);
+      if(m>0) f(2,'翌日重複',r0,'翌日の記録と時間が '+dbmH(m)+' 重なっています',det); else if(y[0]-x[1]<=60&&y[1]-x[0]>=960) f(1,'連続',r0,'翌日まで続けて '+dbmH(y[1]-x[0])+'の勤務になっています',det); }); });
+    if(y>=1&&!h&&W[k]) f(1,'有給出動',r0,'有給の日に、ほかの日報で出動しています',W[k].map(function(w){return w.t;}).join(' ／ '));
+  });
+  ovList(month).forEach(function(o){ f(2,'重なり',{date:o.a.date,name:o.name},'時間が '+dbmH(o.min)+' 重なっています',ovText(o.a)+' ／ '+ovText(o.b)); F[F.length-1].ov=o; });
+  // 手当表の中の計算（平日＝8h＋残業、法定外休日＝残業、法定休日＝休日日中）
+  T.forEach(function(r){ var h=dbkHours(r), e=r.day==='平日'?(r.zan>0?8+r.zan:null):(r.day==='法定外休日'?r.zan:(r.day==='法定休日'?r.kyujitsu:null)); if(r.teate>0&&e!=null&&Math.abs(h-e)>0.02) f(2,'手当計算',r,'除雪手当の時間（'+round1(h)+'h）と、残業・休日の時間（'+round1(e)+'h）が合いません','手当 ¥'+r.teate.toLocaleString()); });
+  // 月報と手当表の突き合わせ（両方ある期間だけ）
+  var rg=function(L){ var d=L.map(function(r){return r.date;}).sort(); return [d[0],d[d.length-1]]; };
+  if(G.length&&T.length){
+    var a=rg(G), b=rg(T), from=a[0]>b[0]?a[0]:b[0], to=a[1]<b[1]?a[1]:b[1], ks={}; Object.keys(gd).concat(Object.keys(td)).forEach(function(k){ ks[k]=1; });
+    Object.keys(ks).forEach(function(k){ var d=k.split('|')[1], n=k.split('|')[0], L=gd[k]||[], t=td[k], h=L.reduce(function(x,r){return x+r.hours;},0), th=t?dbkHours(t):0; if(d<from||d>to||Math.abs(h-th)<0.02) return;
+      f(2,'突合',{date:d,name:n},'月報と手当表の時間が合いません（月報 '+round1(h)+'h／手当表 '+round1(th)+'h、差 ¥'+Math.round(Math.abs(h-th)*DBK_RATE).toLocaleString()+'）',L.length?L.map(line).join(' ／ '):'月報に記録なし'); });
+  }
+  // 記録のない平日：半分以上の人に記録がある日に、何もない人（前の晩からの夜勤明けは除く）
+  function ake(n,d){ var pd=new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)-1)).toISOString().slice(0,10); return (gd[n+'|'+pd]||[]).some(function(r){ return r.yoru==='夜'&&r.st>='12:00'&&r.en>='05:00'&&r.en<'12:00'; }); }
+  var per={}, day={}; G.concat(T).forEach(function(r){ var n=empName(r.name); per[n]=1; (day[r.date]=day[r.date]||{})[n]=1; }); var N=Object.keys(per);
+  Object.keys(day).forEach(function(d){ if(Object.keys(day[d]).length*2<N.length||/^[06]$/.test(new Date(d+'T00:00:00Z').getUTCDay())) return; N.forEach(function(n){ if(!day[d][n]&&!ake(n,d)) f(1,'記録なし',{date:d,name:n},'土木日報の記録がありません（休み・有給の入れ忘れ？）',(W[n+'|'+d]||[]).map(function(w){return w.t;}).join(' ／ ')); }); });
+  var ok={}; GEPPO.forEach(function(r){ if(r.src==='確認') ok[r.date+'|'+empName(r.name)+'|'+r.memo]=1; });
+  F.forEach(function(x){ x.key=x.code+'：'+x.msg+'［'+x.det+'］'; x.ok=!!ok[x.date+'|'+x.name+'|'+x.key]; });
+  return F;
+}
+// 同じ人の同じ指摘が3件以上なら1行にまとめる
+function dbmGroups(F){
+  var g={}, out=[]; F.forEach(function(x){ var k=x.name+'|'+x.code.replace(/(現場|内容).*/,'')+'|'+x.ok+'|'+(/^(未入力|記録なし)/.test(x.code)?x.code:x.date+x.msg+x.det); if(g[k]) g[k].items.push(x); else out.push(g[k]={lv:x.lv,ok:x.ok,name:x.name,items:[x]}); });
+  var fl=[]; out.forEach(function(q){ if(q.items.length>=3) fl.push(q); else q.items.forEach(function(x){ fl.push({lv:x.lv,ok:x.ok,name:x.name,items:[x]}); }); });
+  return fl.sort(function(a,b){ return b.lv-a.lv||a.items[0].date.localeCompare(b.items[0].date)||byNo(empOf(a.name)||{},empOf(b.name)||{}); });
+}
+let _dbmG=[];
+async function dbmOk(i,on){
+  var q=_dbmG[i]; if(!q) return; if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
+  var ks={}; q.items.forEach(function(x){ ks[x.date+'|'+x.name+'|'+x.key]=x; });
+  var nu=GEPPO.filter(function(r){ return !(r.src==='確認'&&ks[r.date+'|'+empName(r.name)+'|'+r.memo]); });
+  if(on) nu=nu.concat(dbmNorm(q.items.map(function(x){ return {date:x.date,name:x.name,src:'確認',memo:x.key}; })));
+  if(DBM_LOCAL||!GEPPO.length){ GEPPO=nu; DBM_LOCAL=true; dbmKeep(); renderDoboku(); return; }
+  _dbkBusy=true; setGasStatus('saving'); var msg='';
+  try{ var cur=await dbkFetch('dobokum'); if(cur.auth===false) return; if(!cur.ok) throw 0;
+    if(dbmSig(cur.rows)!==dbmSig(GEPPO)){ GEPPO=dbmNorm(cur.rows); msg='スプレッドシート側の内容がこの画面と違っていたため、変更せずに最新を読み込みました。もう一度押してください。'; }
+    else { if(await dbkPush(nu,'dobokum',dbmSig)!=='ok') throw 0; GEPPO=nu; } setGasStatus('ok');
+  }catch(e){ setGasStatus('err'); msg='保存できたか確認できませんでした。「☁」の表示を押して再読み込みし、確認してください。'; }
+  finally{ _dbkBusy=false; dbmKeep(); renderDoboku(); if(msg) alert(msg); }
+}
+// 月報で、その日のほかの日報と時間が重ならないと確かめられたか
+function dbmClear(r){
+  var n=empName(r.name), L=GEPPO.filter(function(g){ return g.src!=='確認'&&g.date===r.date&&g.hours>0&&empName(g.name)===n; }), w=dbmWorks(r.date.slice(0,7))[n+'|'+r.date]||[];
+  if(!L.length||!w.length||L.some(function(g){return !g.st||!g.en;})||w.some(function(x){return !x.sp;})) return false;
+  if(Math.abs(L.reduce(function(a,g){return a+g.hours;},0)-dbkHours(r))>0.02) return false;
+  return !L.some(function(g){ return w.some(function(x){ return dbmHit(g,x)>=10; }); });
+}
+function dbmCards(){
+  var M=DBK_MONTH, G=GEPPO.filter(function(r){return r.src!=='確認'&&r.date.slice(0,7)===M;}), T=DOBOKU.filter(function(r){return r.date.slice(0,7)===M;}), F=dbmCheck(M).filter(function(x){ return !DBK_WHO||x.name===DBK_WHO; }), dis=_dbkBusy?' disabled':'';
+  function rg(L,n){ if(!L.length) return '<span class="pill warn">'+n+'：まだ取り込んでいません</span>'; var d=L.map(function(r){return r.date;}).sort(); return '<span class="pill ok">'+n+'：'+d[0].slice(5).replace('-','/')+'〜'+d[d.length-1].slice(5).replace('-','/')+'・'+L.length+'件</span>'; }
+  var bad=F.filter(function(x){return !x.ok&&x.lv===2;}).length, cau=F.filter(function(x){return !x.ok&&x.lv===1;}).length, done=F.filter(function(x){return x.ok;}).length;
+  var V=F.filter(function(x){ return DBM_SHOWOK||!x.ok; }); _dbmG=V.filter(function(x){return x.ov;}).map(function(x){ return {lv:x.lv,ok:x.ok,name:x.name,items:[x]}; }); var no=_dbmG.length; _dbmG=_dbmG.concat(dbmGroups(V.filter(function(x){return !x.ov;})));
+  var tr=function(q,i){ var x=q.items[0], n=q.items.length, ds=q.items.map(function(y){return y.date.slice(5).replace('-','/');});
+    return '<tr'+(q.ok?' class="off"':'')+'><td class="mono" style="white-space:nowrap">'+(n>1?n+'日分':esc(ds[0]))+'</td><td style="white-space:nowrap">'+esc(q.name)+'</td><td>'+esc(x.msg)+'</td><td class="sub">'+(n>1?esc(ds.join('、')):esc(x.det))+'</td><td><button class="btn sec xs" style="white-space:nowrap"'+dis+' onclick="dbmOk('+i+','+(!q.ok)+')">'+(q.ok?'戻す':'確認済み')+'</button></td></tr>'; };
+  var tbl=function(id,lv){ var t=_dbmG.map(function(q,i){ return i>=no&&q.lv===lv?tr(q,i):''; }).join(''); return t?'<div class="tbl-wrap"><table id="'+id+'" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>内容</th><th>該当の記録</th><th></th></tr>'+t+'</table></div>':''; };
+  var ov=_dbmG.slice(0,no).map(function(q,i){ return ovCard(q.items[0].ov,i,q.ok,dis); }).join(''), t2=tbl('dbm-chk2',2), t1=tbl('dbm-chk',1);
+  var h='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">金額に影響しそうなもの（'+esc(M)+(DBK_WHO?'・'+esc(DBK_WHO):'')+'）</h2><span class="pill" style="'+(bad?'background:#fde8e8;border-color:#f3c0c0;color:#b4231b':'')+'">残り '+bad+'件</span><div class="spacer"></div>'+rg(T,'手当表')+rg(G,'月報')+'<label class="note"><input type="checkbox"'+(DBM_SHOWOK?' checked':'')+' onchange="DBM_SHOWOK=this.checked;renderDoboku()"> 確認済みも表示（'+done+'件）</label></div>'
+    +(G.length?'':'<p class="hint"><b>月報を取り込むと、</b>土木日報とGPSの重なりや、時間の計算違いもチェックできます。</p>')+(G.length&&!T.length?'<p class="hint"><b>この月の手当表がまだありません。</b>手当表を取り込むと、除雪手当が配布資料に入り、月報との食い違いもチェックできます。</p>':'')
+    +(ov?'<p class="hint">同じ人の時間が重なっている日報です。<b>GPSと手入力の時間は、ここで直して保存できます</b>（金額も計算し直します）。</p>'+ov:'')+(t2?'<p class="hint" style="margin-top:10px">次の間違いはSalesforceで直し、Excelを取り込み直すと消えます。</p>'+t2:'')+(ov||t2?'':'<div class="empty">確認が必要なところは見つかりませんでした。</div>')+'</div>';
+  h+='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">入力の確認</h2><span class="pill warn">'+cau+'件</span></div>'+(t1?'<p class="hint">間違いはSalesforceで直し、Excelを取り込み直すと消えます。問題がなければ「確認済み」を押してください（内容が変わると、もう一度出ます）。</p>'+t1:'<div class="empty">ありません。</div>');
+  h+='</div>'; return h;
+}
+function dbmDetail(){
+  var L=GEPPO.filter(function(r){ return r.src!=='確認'&&r.date.slice(0,7)===DBK_MONTH&&(!DBK_WHO||empName(r.name)===DBK_WHO); }).sort(function(a,b){ return b.date.localeCompare(a.date)||byNo(empOf(a.name)||{},empOf(b.name)||{}); }); if(!L.length) return '';
+  return '<div class="card"><details'+(DBM_OPEN||DBK_WHO?' open':'')+' ontoggle="DBM_OPEN=this.open"><summary style="cursor:pointer;font-weight:800;color:var(--accent)">月報の明細'+(DBK_WHO?'（'+esc(DBK_WHO)+'）':'')+'　'+L.length+'件</summary><div class="tbl-wrap" style="margin-top:8px"><table id="dbm-tbl" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>昼夜</th><th>開始〜終了</th><th class="right">休憩</th><th class="right">時間</th><th>土木現場</th><th>作業内容</th><th class="right">有給</th><th>その他</th></tr>'
+    +L.map(function(r){ return '<tr><td class="mono" style="white-space:nowrap">'+esc(r.date)+'</td><td style="white-space:nowrap">'+esc(empName(r.name))+'</td><td>'+esc(r.yoru)+'</td><td class="mono" style="white-space:nowrap">'+(r.st?esc(r.st)+'〜'+esc(r.en):'')+'</td><td class="right mono">'+(r.brk||'')+'</td><td class="right mono">'+(r.hours||'')+'</td><td>'+esc(r.genba)+'</td><td>'+esc(r.naiyo)+'</td><td class="right mono">'+(r.yukyu||'')+'</td><td>'+esc([r.other,r.kyuyu?'給油 '+r.kyuyu:''].filter(Boolean).join('・'))+'</td></tr>'; }).join('')+'</table></div></details></div>';
+}
+// 同じ人・同じ日のほかの登録（二重に払っていないかの確認用）
+function dbkOthers(month){
+  return tick('dbk'+month,function(){
+    var o={}; function add(n,d,t,m){ d=normDate(d); if(d.slice(0,7)!==month||!(m>0)) return; var k=empName(n)+'|'+d; (o[k]=o[k]||[]).push(t+' ¥'+m.toLocaleString()); }
+    SAVED.forEach(function(r){ add(r.運転手,r.基準日,'GPS '+r.昼夜+' '+hmNorm(r.出勤)+'〜'+hmNorm(r.終了),Number(r.金額)||0); });
+    sgAll().forEach(function(x){ if(x.dest==='配布資料') add(x.name,x.r.日付,'手入力 '+x.r.昼夜+' '+x.r.開始+'〜'+x.r.終了,x.money); });
+    var seen={}; (NISSAI||[]).forEach(function(r){ var n=empName(r.worker); if(seen[n]) return; seen[n]=1; nisshiHaifuRecordsFor(n,month).forEach(function(x){ add(n,x.日付,'捨場日誌',x.金額); }); });
+    return o;
+  });
+}
+function renderDoboku(){
+  var host=document.getElementById('dbk-body'); if(!host) return; ensureMD();
+  var ms=DOBOKU.concat(GEPPO.filter(function(r){return r.src!=='確認';}),SAVED.map(function(r){return {date:normDate(r.基準日)};}),SAGYOU.map(function(r){return {date:r.日付||''};})).map(function(r){return r.date.slice(0,7);}).filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i;}).sort().reverse();
+  if(!ms.length){ host.innerHTML=''; return; } if(ms.indexOf(DBK_MONTH)<0) DBK_MONTH=ms[0];
+  var R=DOBOKU.filter(function(r){return r.date.slice(0,7)===DBK_MONTH;}), by={}, ot=dbkOthers(DBK_MONTH), dis=_dbkBusy?' disabled':'';
+  R.forEach(function(r){ var n=empName(r.name), g=by[n]||(by[n]={n:n,e:empOf(r.name),days:0,use:0}); DBK_NUM.forEach(function(k){ g[k]=(g[k]||0)+r[k]; }); if(r.teate>0) g.days++; if(r.use!=='×') g.use+=r.teate; });
+  var P=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){ return byNo(a.e||{},b.e||{}); }); if(DBK_WHO&&!by[DBK_WHO]) DBK_WHO='';
+  var num=function(v){ return v?String(round1(v)):'<span class="muted">-</span>'; }, sum=function(k){ return P.reduce(function(a,g){return a+g[k];},0); };
+  var dupN=R.filter(function(r){ return r.teate>0&&ot[empName(r.name)+'|'+r.date]&&!dbmClear(r); }).length;
+  var h=(DBK_LOCAL||DBM_LOCAL)?'<div class="card" style="background:#fff8ec;border-color:#f0d9a8"><b>土木日報は、まだこの端末だけに保存されています。</b><div class="note" style="margin:4px 0 8px">GASに「土木日報」の追加と setupDoboku の実行、デプロイが済んだら、下のボタンで保存してください。</div><button class="btn sm"'+dis+' onclick="dbkUpload()">スプレッドシートに保存</button></div>':'';
+  h+='<div class="row" style="margin:0 0 10px"><label>対象月 <select class="in" id="dbk-month" onchange="DBK_MONTH=this.value;DBK_WHO=\'\';renderDoboku()">'+ms.map(function(m){return '<option'+(m===DBK_MONTH?' selected':'')+'>'+m+'</option>';}).join('')+'</select></label>'+(DBK_WHO?'<span class="pill">'+esc(DBK_WHO)+' だけ表示中</span><button class="btn sec xs" onclick="DBK_WHO=\'\';renderDoboku()">全員を表示</button>':'')+'</div>'+dbmCards();
+  if(!R.length){ host.innerHTML=h+dbmDetail(); return; }
+  h+='<div class="card"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">人ごとの合計（手当表）</h2><span class="pill">'+P.length+'人</span><span class="pill">除雪手当 ¥'+sum('teate').toLocaleString()+'</span><span class="pill">うち配布資料 ¥'+sum('use').toLocaleString()+'</span></div>'
+    +'<div class="tbl-wrap"><table id="dbk-sum"><tr><th>番号</th><th>氏名</th><th>会社</th><th class="right">手当の日数</th><th class="right">時間</th><th class="right">除雪手当</th><th class="right">日中残業(h)</th><th class="right">夜手当(h)</th><th class="right">休日日中(h)</th><th class="right">有給(日)</th><th class="right">欠勤(日)</th><th class="right">緊急当番</th><th class="right">借上(km)</th><th></th></tr>'
+    +P.map(function(g){ return '<tr><td class="mono">'+esc(g.e&&g.e.no||'---')+'</td><td>'+esc(g.n)+(g.e?(teateX(g.e)?'<div class="sub">手当対象外</div>':''):'<div class="dup">従業員マスタに名前がないため、配布資料に入りません</div>')+'</td><td>'+esc(payCompany(g.n)||'')+'</td><td class="right mono">'+num(g.days)+'</td><td class="right mono">'+num(g.teate/DBK_RATE)+'</td><td class="right mono"><b>¥'+g.teate.toLocaleString()+'</b></td>'+['zan','yoru','kyujitsu','yukyu','kekkin','touban','kariage'].map(function(k){return '<td class="right mono">'+num(g[k])+'</td>';}).join('')+'<td><button class="btn sec xs" onclick="DBK_WHO=DBK_WHO===\''+esc(g.n)+'\'?\'\':\''+esc(g.n)+'\';renderDoboku()">'+(DBK_WHO===g.n?'全員を表示':'明細')+'</button></td></tr>'; }).join('')+'</table></div></div>';
+  var L=R.filter(function(r){ return !DBK_WHO||empName(r.name)===DBK_WHO; }).sort(function(a,b){ return b.date.localeCompare(a.date)||byNo(empOf(a.name)||{},empOf(b.name)||{}); });
+  h+='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">手当表の明細'+(DBK_WHO?'（'+esc(DBK_WHO)+'）':'')+'</h2><span class="pill">'+L.length+'件</span>'+(dupN?'<span class="pill warn">ほかの日報と同じ日 '+dupN+'件</span>':'')+'</div>'
+    +(dupN?'<p class="hint">同じ人が同じ日に、GPSや手入力の日報にも入っている行に赤字を出しています。<b>同じ作業が二重になっている場合は「配布資料」のチェックを外してください。</b>昼は土木、夜は除雪のように別の作業なら、そのままで大丈夫です。</p>':'')
+    +'<div class="tbl-wrap"><table id="dbk-tbl"><tr><th>日付</th><th>日区分</th><th>氏名</th><th class="right">時間</th><th class="right">除雪手当</th><th class="right">日中残業</th><th class="right">夜手当</th><th class="right">休日日中</th><th class="right">有給</th><th class="right">欠勤</th><th>同じ日のほかの日報</th><th>配布資料</th></tr>'
+    +L.map(function(r){ var x=ot[empName(r.name)+'|'+r.date], clr=x&&dbmClear(r); return '<tr'+(r.use==='×'?' class="off"':'')+'><td class="mono" style="white-space:nowrap">'+esc(r.date)+'</td><td>'+esc(r.day)+'</td><td>'+esc(empName(r.name))+'</td><td class="right mono">'+num(dbkHours(r))+'</td><td class="right mono">'+(r.teate?'¥'+r.teate.toLocaleString():'-')+'</td>'+['zan','yoru','kyujitsu','yukyu','kekkin'].map(function(k){return '<td class="right mono">'+num(r[k])+'</td>';}).join('')
+      +'<td>'+(x?(r.teate&&!clr?'<div class="dup">':'<div class="sub">')+x.map(esc).join('<br>')+(clr?'<br>（時間は重なっていません）':'')+'</div>':'')+'</td><td style="text-align:center">'+(r.teate?'<input type="checkbox"'+dis+(r.use!=='×'?' checked':'')+' onchange="dbkUse(\''+r.date+'\',\''+esc(r.name)+'\',this.checked)">':'')+'</td></tr>'; }).join('')+'</table></div></div>';
+  host.innerHTML=h+dbmDetail();
 }
 
 /* ========= 作業日報（簡易・手入力） ========= */
