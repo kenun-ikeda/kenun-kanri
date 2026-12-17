@@ -61,7 +61,7 @@
 </div>
 
 <header>
-  <h1>❄ 捨場日誌</h1><span class="sub">入力・一覧（除排雪）</span>
+  <h1>❄ 捨場日誌</h1><span class="sub">入力・一覧（除排雪）　2026-12-17 版</span>
   <span id="sync" style="margin-left:auto;font-size:12px"></span>
 </header>
 <nav>
@@ -191,9 +191,9 @@ function namePick(el){
 function setName(el,v){ el.innerHTML=nameOptions(v||''); el.dataset.prev=v||''; }
 async function loadPeople(){
   try{
-    var r=await fetch(GAS_URL+'?action=names&token='+encodeURIComponent(GAS_TOKEN)), d=await r.json();
-    if(!d||!d.ok||!d.emp||!d.emp.length) return;
-    PEOPLE={emp:d.emp,sub:d.sub||[]}; try{ localStorage.setItem('steba_people',JSON.stringify(PEOPLE)); }catch(e){}
+    var d=await gasReadNisshi('names'); if(!d||!d.ok||!d.rows) return;   // 「氏名一覧」タブ（マスタから自動）
+    var em=d.rows.filter(function(x){return x.name;}); if(!em.length) return;
+    PEOPLE={emp:em.map(function(x){return {no:x.no,name:x.name,kubun:x.kubun};}),sub:d.rows.filter(function(x){return x.sub;}).map(function(x){return {name:x.sub,company:x.subco};})}; try{ localStorage.setItem('steba_people',JSON.stringify(PEOPLE)); }catch(e){}
     document.querySelectorAll('.name-sel').forEach(function(el){ if(document.activeElement!==el) setName(el,el.value); });   // 選んだ名前はそのまま
   }catch(e){}
 }
