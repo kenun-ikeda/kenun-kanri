@@ -186,7 +186,7 @@
 </div>
 <header>
   <h1>❄ 除排雪管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-17 版3</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-17 版4</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2665,8 +2665,15 @@ function dbmGroups(F){
   return fl.sort(function(a,b){ return b.lv-a.lv||a.items[0].date.localeCompare(b.items[0].date)||byNo(empOf(a.name)||{},empOf(b.name)||{}); });
 }
 let _dbmG=[];
-async function dbmOk(i,on){
-  var q=_dbmG[i]; if(!q) return; if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
+let DBM_SEL={};   // チェックを付けた行（dbmKey）
+function dbmKey(q){ return q.name+'|'+q.items.map(function(x){ return x.date+x.key; }).join('|'); }
+function dbmPick(i,on){ var q=_dbmG[i]; if(!q||_dbkBusy) return; if(on) DBM_SEL[dbmKey(q)]=1; else delete DBM_SEL[dbmKey(q)]; renderDoboku(); }
+function dbmRows(lv){ return _dbmG.filter(function(q){ return !q.items[0].ov&&q.lv===lv&&!q.ok; }); }
+function dbmPickAll(lv,on){ if(_dbkBusy) return; dbmRows(lv).forEach(function(q){ if(on) DBM_SEL[dbmKey(q)]=1; else delete DBM_SEL[dbmKey(q)]; }); renderDoboku(); }
+async function dbmOkSel(lv){ var L=dbmRows(lv).filter(function(q){ return DBM_SEL[dbmKey(q)]; }); if(L.length) await dbmOkQ({items:[].concat.apply([],L.map(function(q){return q.items;}))},true); }
+async function dbmOk(i,on){ await dbmOkQ(_dbmG[i],on); }
+async function dbmOkQ(q,on){
+  if(!q) return; if(_dbkBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度お試しください。'); return; }
   var ks={}; q.items.forEach(function(x){ ks[x.date+'|'+x.name+'|'+x.key]=x; });
   var nu=GEPPO.filter(function(r){ return !(r.src==='確認'&&ks[r.date+'|'+empName(r.name)+'|'+r.memo]); });
   if(on) nu=nu.concat(dbmNorm(q.items.map(function(x){ return {date:x.date,name:x.name,src:'確認',memo:x.key}; })));
@@ -2696,13 +2703,14 @@ function dbmCards(){
   var bad=F.filter(function(x){return !x.ok&&x.lv===2;}).length, cau=F.filter(function(x){return !x.ok&&x.lv===1;}).length, done=F.filter(function(x){return x.ok;}).length;
   var V=F.filter(function(x){ return DBM_SHOWOK||!x.ok; }); _dbmG=V.filter(function(x){return x.ov;}).map(function(x){ return {lv:x.lv,ok:x.ok,name:x.name,items:[x]}; }); var no=_dbmG.length; _dbmG=_dbmG.concat(dbmGroups(V.filter(function(x){return !x.ov;})));
   var tr=function(q,i){ var x=q.items[0], n=q.items.length, ds=q.items.map(function(y){return y.date.slice(5).replace('-','/');});
-    return '<tr'+(q.ok?' class="off"':'')+'><td class="mono" style="white-space:nowrap">'+(n>1?n+'日分':esc(ds[0]))+'</td><td style="white-space:nowrap">'+esc(q.name)+'</td><td>'+esc(x.msg)+'</td><td class="sub">'+(n>1?esc(ds.join('、')):esc(x.det))+'</td><td style="white-space:nowrap">'+(q.ok?'':(x.digi?'<button class="btn xs"'+dis+' onclick="digiGo(\''+esc(x.digi)+'\')">デジタコで直す</button> ':(dbeRows(q.name,dbeDates(q)).length?'<button class="btn xs"'+dis+' onclick="dbeChk('+i+')">直す</button> ':'')))+'<button class="btn sec xs"'+dis+' onclick="dbmOk('+i+','+(!q.ok)+')">'+(q.ok?'戻す':'確認済み')+'</button></td></tr>'+(DBE&&DBE.k===dbeKey(q)?dbeHtml(5):''); };
-  var tbl=function(id,lv){ var t=_dbmG.map(function(q,i){ return i>=no&&q.lv===lv?tr(q,i):''; }).join(''); return t?'<div class="tbl-wrap"><table id="'+id+'" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>内容</th><th>該当の記録</th><th></th></tr>'+t+'</table></div>':''; };
+    var pk=!q.ok&&DBM_SEL[dbmKey(q)];
+    return '<tr'+(q.ok?' class="off"':pk?' style="background:#eaf1ff"':'')+'><td style="text-align:center">'+(q.ok?'':'<input type="checkbox" class="dbm-pk" aria-label="選ぶ"'+dis+(pk?' checked':'')+' onchange="dbmPick('+i+',this.checked)">')+'</td><td class="mono" style="white-space:nowrap">'+(n>1?n+'日分':esc(ds[0]))+'</td><td style="white-space:nowrap">'+esc(q.name)+'</td><td>'+esc(x.msg)+'</td><td class="sub">'+(n>1?esc(ds.join('、')):esc(x.det))+'</td><td style="white-space:nowrap">'+(q.ok?'':(x.digi?'<button class="btn xs"'+dis+' onclick="digiGo(\''+esc(x.digi)+'\')">デジタコで直す</button> ':(dbeRows(q.name,dbeDates(q)).length?'<button class="btn xs"'+dis+' onclick="dbeChk('+i+')">直す</button> ':'')))+'<button class="btn sec xs"'+dis+' onclick="dbmOk('+i+','+(!q.ok)+')">'+(q.ok?'戻す':'確認済み')+'</button></td></tr>'+(DBE&&DBE.k===dbeKey(q)?dbeHtml(6):''); };
+  var tbl=function(id,lv){ var t=_dbmG.map(function(q,i){ return i>=no&&q.lv===lv?tr(q,i):''; }).join(''); var L=dbmRows(lv), c=L.filter(function(q){return DBM_SEL[dbmKey(q)];}).length; return t?'<div class="row" style="position:sticky;top:46px;z-index:4;background:#fff;padding:6px 0"><label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="'+id+'-all"'+dis+(c&&c===L.length?' checked':'')+(L.length?'':' disabled')+' onchange="dbmPickAll('+lv+',this.checked)"> すべて選ぶ</label><button class="btn sm" id="'+id+'-ok"'+(c?dis:' disabled')+' onclick="dbmOkSel('+lv+')">'+(_dbkBusy?'保存中…':'選んだ '+c+'件を確認済みにする')+'</button></div><div class="tbl-wrap"><table id="'+id+'" style="white-space:normal"><tr><th></th><th>日付</th><th>氏名</th><th>内容</th><th>該当の記録</th><th></th></tr>'+t+'</table></div>':''; };
   var ov=_dbmG.slice(0,no).map(function(q,i){ return ovCard(q.items[0].ov,i,q.ok,dis); }).join(''), t2=tbl('dbm-chk2',2), t1=tbl('dbm-chk',1);
   var h='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">金額に影響しそうなもの（'+esc(M)+(DBK_WHO?'・'+esc(DBK_WHO):'')+'）</h2><span class="pill" style="'+(bad?'background:#fde8e8;border-color:#f3c0c0;color:#b4231b':'')+'">残り '+bad+'件</span><div class="spacer"></div>'+rg(T,'手当表')+rg(G,'月報')+'<label class="note"><input type="checkbox"'+(DBM_SHOWOK?' checked':'')+' onchange="DBM_SHOWOK=this.checked;renderDoboku()"> 確認済みも表示（'+done+'件）</label></div>'
     +(G.length?'':'<p class="hint"><b>月報を取り込むと、</b>土木日報とGPSの重なりや、時間の計算違いもチェックできます。</p>')+(G.length&&!T.length?'<p class="hint"><b>この月の手当表がまだありません。</b>手当表を取り込むと、除雪手当が配布資料に入り、月報との食い違いもチェックできます。</p>':'')
     +(ov?'<p class="hint">同じ人の時間が重なっている日報です。<b>時間を直すか、いらない方を削除してください</b>（金額も計算し直します）。土木日報は、削除の代わりに配布資料から外します。</p>'+ov:'')+(t2?'<p class="hint" style="margin-top:10px"><b>「直す」を押すと、時間や休憩をここで直せます。</b>直した時間×600円が配布資料に入ります。</p>'+t2:'')+(ov||t2?'':'<div class="empty">確認が必要なところは見つかりませんでした。</div>')+'</div>';
-  h+='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">入力の確認</h2><span class="pill warn">'+cau+'件</span></div>'+(t1?'<p class="hint"><b>「直す」を押すと、ここで直せます。</b>問題がなければ「確認済み」を押してください（内容が変わると、もう一度出ます）。記録のない日が入れ忘れの時は、「日報」タブで登録できます。</p>'+t1:'<div class="empty">ありません。</div>');
+  h+='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">入力の確認</h2><span class="pill warn">'+cau+'件</span></div>'+(t1?'<p class="hint"><b>「直す」を押すと、ここで直せます。</b>問題がない行は、左のチェックを付けてまとめて「確認済み」にできます（内容が変わると、もう一度出ます）。記録のない日が入れ忘れの時は、「日報」タブで登録できます。</p>'+t1:'<div class="empty">ありません。</div>');
   h+='</div>'; return h;
 }
 function dbmDetail(){
