@@ -2115,7 +2115,8 @@ function nipFilterBar(all){
     +'<label style="align-self:end;flex-direction:row;align-items:center;gap:4px;padding-bottom:6px"><input type="checkbox" id="nf-bad"'+dis+(f.bad?' checked':'')+' onchange="nipFilter(\'bad\',this.checked)"> 要確認だけ</label>'
     +(on?'<button class="btn sec sm" style="align-self:end"'+dis+' onclick="nipFilterClear()">絞り込みを解除</button>':'')+'</div>';
 }
-function nipPick(gps,i,on){ if(_nbBusy) return; var o=gps?SAVED[i]:SAGYOU.find(function(x){return x.id===i;}); if(!o) return; if(on) NIP_SEL.add(o); else NIP_SEL.delete(o); renderNippou(); }
+function nipPick(gps,i,on){ if(_nbBusy) return; var o=gps?SAVED[i]:SAGYOU.find(function(x){return x.id===i;}); if(!o) return; if(on) NIP_SEL.add(o); else NIP_SEL.delete(o);
+  var y=function(){ var t=document.getElementById('nip-tbl'); return t?t.getBoundingClientRect().top:0; }, a=y(); renderNippou(); window.scrollBy(0,y()-a); }   // 変更画面が上に出ても、見ている行の位置を動かさない
 function nipPickAll(on){ if(_nbBusy) return; nipAll().forEach(function(o){ if(on) NIP_SEL.add(o.r); else NIP_SEL.delete(o.r); }); renderNippou(); }
 function nbSet(k,v){ if(_nbBusy) return; NB[k]=typeof v==='string'?v.trim():v; renderNippou(); }
 // 選んだ行を NB のとおりに変えた結果。{o:一覧の行, nu:新しい行, ch:変わる項目, m0,m1:金額, miss}
@@ -2176,6 +2177,7 @@ function nbPanel(list){
     h+=P.rows.length?'<div class="tbl-wrap" style="max-height:260px;overflow:auto;margin-top:8px"><table id="nb-pre" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>変わるところ</th><th class="right">金額</th></tr>'+P.rows.map(function(p){ return '<tr><td class="mono" style="white-space:nowrap">'+esc(p.o.d)+'</td><td>'+esc(p.o.name)+'</td><td>'+p.ch.map(function(q){ var v=function(x){ return q[0]==='区分'?(x==='社員'?'時給':'日額'):(x===''||x==null?'（空）':x); }; return '<span class="sub">'+q[0]+'</span> '+esc(v(q[1]))+' → <b>'+esc(v(q[2]))+'</b>'; }).join('　')+'</td><td class="right mono" style="white-space:nowrap">'+(p.m0===p.m1?'¥'+p.m0.toLocaleString():'¥'+p.m0.toLocaleString()+' → <b>¥'+p.m1.toLocaleString()+'</b>')+'</td></tr>'; }).join('')+'</table></div>':'<div class="note" style="margin-top:6px">選んだ行は、すでにこの内容です。</div>';
     h+='<div class="row" style="margin-top:8px"><button class="btn sm" id="nb-save"'+(P.rows.length&&!P.err.length?dis:' disabled')+' onclick="nbSave(false)">'+(_nbBusy?'保存中…':P.rows.length+'件をまとめて保存')+'</button><button class="btn sec sm"'+dis+' onclick="NB={};renderNippou()">入力を消す</button><span class="note">金額の合計 ¥'+a.toLocaleString()+' → <b>¥'+b.toLocaleString()+'</b></span></div>';
   }
+  h+='<div id="nb-bar" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;background:#1f3864;color:#fff;border-radius:999px;padding:8px 10px 8px 18px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.3)"><b>'+sel.length+'件を選択中</b><button class="btn sec sm" onclick="document.getElementById(\'nb\').scrollIntoView({block:\'center\'})">変更画面へ ↑</button></div>';
   return h+'<div class="row" style="margin-top:8px"><div class="spacer"></div><button class="btn sec xs" id="nb-del" style="color:#b4231b;border-color:#b4231b"'+dis+' onclick="nbSave(true)">選んだ '+sel.length+'件を削除</button></div></div>';
 }
 async function nbSave(del){
@@ -2222,7 +2224,7 @@ function renderNippou(){
     if(o.gps&&NIP_EDIT&&NIP_EDIT.row===o.r) return nipEditRow();
     if(!o.gps&&SG_EDIT&&SG_EDIT.id===o.r.id) return sgEditRow();
     var pk=NIP_SEL.has(o.r);
-    return '<tr'+(pk?' style="background:#eaf1ff"':'')+'><td style="text-align:center"><input type="checkbox" class="nip-pk" aria-label="選ぶ"'+dis+(pk?' checked':'')+' onchange="nipPick('+(o.gps?'true,'+o.i:"false,\''+o.r.id+'\'")+',this.checked)"></td><td class="mono" style="white-space:nowrap">'+esc(o.d)+'</td><td style="text-align:center">'+esc(o.yoru)+'</td>'
+    return '<tr'+(pk?' style="background:#eaf1ff"':'')+'><td style="text-align:center"><input type="checkbox" class="nip-pk" aria-label="選ぶ"'+dis+(pk?' checked':'')+' onchange="nipPick('+(o.gps?'true,'+o.i:'false,\''+o.r.id+'\'')+',this.checked)"></td><td class="mono" style="white-space:nowrap">'+esc(o.d)+'</td><td style="text-align:center">'+esc(o.yoru)+'</td>'
       +'<td>'+esc(o.name)+(o.full&&nk(o.full)!==nk(o.name)?'<div class="sub">'+esc(o.full)+'</div>':'')+'</td><td>'+esc(o.company||'')+'</td>'
       +'<td>'+(o.gps?'<span class="mono">'+esc(o.mach)+'</span><div class="sub">'+esc(o.work)+'</div>'+(o.naiyo?'<div class="sub"><b>'+esc(o.naiyo)+'</b></div>':''):esc(o.work||o.mach)+(o.work&&o.mach?'<div class="sub">'+esc(o.mach)+'</div>':'')+(o.memo?'<div class="sub">備考：'+esc(o.memo)+'</div>':''))+'</td>'
       +'<td class="mono" style="white-space:nowrap">'+esc(o.st)+'〜'+esc(o.en)+(o.rest?'<div class="sub">休憩 '+o.rest+'h</div>':'')+'</td><td class="right mono">'+o.hours.toFixed(1)+'</td>'
