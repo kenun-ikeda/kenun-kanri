@@ -186,7 +186,7 @@
 </div>
 <header>
   <h1>❄ 除排雪管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-17 版</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-17 版2</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2382,6 +2382,7 @@ async function dbkImport(p, fname){
   try{
     var cur=await dbkFetch(), base=cur.ok&&!(DBK_LOCAL&&!cur.rows.length)?dbkNorm(cur.rows):DOBOKU, old={};
     base.forEach(function(r){ old[r.date+'|'+r.name]=r; });
+    if(!lostOk(base.filter(function(r){return r.src==='Salesforce'&&r.date>=p.from&&r.date<=p.to;}).map(function(r){return r.name;}),p.rows.map(function(r){return r.name;}))){ _dbkBusy=false; setGasStatus('ok'); dbkInfo('取り込みをやめました。前のデータはそのままです。'); return; }
     p.rows.forEach(function(r){ var o=old[r.date+'|'+r.name]; if(o&&o.src==='Salesforce'){ r.use=o.use; r.memo=o.memo; } });   // 「配布資料に入れない」の印は引き継ぐ
     var nu=base.filter(function(r){ return r.src!=='Salesforce'||r.date<p.from||r.date>p.to; }).concat(p.rows).sort(function(a,b){ return a.date.localeCompare(b.date); });
     if(cur.ok) st=await dbkPush(nu);
@@ -2445,6 +2446,7 @@ async function dbmImport(p, fname){
   _dbkBusy=true; dbkInfo('取り込み中…'); setGasStatus('saving'); var st='none';
   try{
     var cur=await dbkFetch('dobokum'), base=cur.ok&&!(DBM_LOCAL&&!cur.rows.length)?dbmNorm(cur.rows):GEPPO;
+    if(!lostOk(base.filter(function(r){return r.src==='Salesforce'&&r.date>=p.from&&r.date<=p.to;}).map(function(r){return r.name;}),p.rows.map(function(r){return r.name;}))){ _dbkBusy=false; setGasStatus('ok'); dbkInfo('取り込みをやめました。前のデータはそのままです。'); return; }
     var ex={}, kk=function(r){ return [r.date,r.name,r.yoru,r.st,r.en].join('|'); }; base.forEach(function(r){ if(r.src==='Salesforce'&&r.memo==='除外') ex[kk(r)]=1; }); p.rows.forEach(function(r){ if(ex[kk(r)]) r.memo='除外'; });   // 外した印は引き継ぐ
     var nu=base.filter(function(r){ return r.src!=='Salesforce'||r.date<p.from||r.date>p.to; }).concat(p.rows).sort(function(a,b){ return a.date.localeCompare(b.date); });
     if(cur.ok) st=await dbkPush(nu,'dobokum',dbmSig); GEPPO=nu;
@@ -2924,16 +2926,33 @@ function readDigi(file){
   reader.onload=function(ev){
     try{
       var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
-      DIGI=parseDigitaco(wb); DIGI.file=file.name;
-      try{ localStorage.setItem(LS_DIGI, JSON.stringify(DIGI)); }catch(e){}
-      var mon=(DIGI.dates[0]||'').slice(0,7);
-      if(mon){ gasTx('replaceWhere','digitaco',{field:'date',value:mon,prefix:true,rows:toGasDigitaco()}); }  // その月だけ置換
-      var info=document.getElementById('digi-info');
-      if(info) info.textContent='ファイル：'+file.name+' ／ '+DIGI.persons.length+'名・'+DIGI.dates.length+'日分を読み込みました。';
-      renderDigitaco();
+      digiImport(parseDigitaco(wb),file.name);
     }catch(err){ alert('読み込みに失敗しました：'+err.message); }
   };
   reader.readAsArrayBuffer(file);
+}
+function digiInfo(t,ng){ var e=document.getElementById('digi-info'); if(e){ e.textContent=t; e.style.color=ng?'#b4231b':''; } }
+function digiSig(rows){ return (rows||[]).filter(function(r){return normDate(r.date)&&Number(r.minutes);}).map(function(r){ return [normDate(r.date),String(r.empno||'').trim(),String(r.name||'').trim(),Number(r.minutes)].join('\t'); }).sort().join('\n'); }
+// 取り込み直しで、前にあった人がExcelにいない時の確認（人を絞ったExcelで、ほかの人の分を消さないため）
+function lostOk(before,now){ var h={}, m={}; now.forEach(function(n){ h[empName(n)]=1; }); before.forEach(function(n){ n=empName(n); if(!h[n]) m[n]=1; }); m=Object.keys(m);
+  return !m.length||confirm('前に取り込んだ '+m.join('、')+' さんの分が、今回のExcelにありません。\nこのまま取り込むと、同じ期間のその人の分は消えます。続けますか？'); }
+let _digiBusy=false;
+// Excelにある期間だけを、新しい内容に置き換える（ほかの期間は残す）。保存後に読み直して確かめる
+async function digiImport(p,fname){
+  if(!p.persons.length){ digiInfo('勤務時間のデータが見つかりません。デジタコの「拘束時間管理」のExcelか確認してください。前のデータはそのままです。',true); return; }
+  if(_digiBusy||_gasSyncing){ alert('保存または読み込み中です。少し待ってからもう一度ドロップしてください。'); return; }
+  _digiBusy=true; digiInfo('取り込み中…'); setGasStatus('saving');
+  try{
+    var cur=await dbkFetch('digitaco'); if(!cur.ok) throw 0;
+    var inP=function(r){ var d=normDate(r.date); return d>=p.from&&d<=p.to; }, old=cur.rows.filter(inP);
+    if(!lostOk(old.map(function(r){return r.name;}),p.persons.map(function(x){return x.name;}))){ setGasStatus('ok'); digiInfo('取り込みをやめました。前のデータはそのままです。'); return; }
+    var add=[]; p.persons.forEach(function(x){ Object.keys(x.days).sort().forEach(function(d){ add.push({empno:x.empno,name:x.name,date:d,minutes:x.days[d],work:'運搬'}); }); });
+    var nu=cur.rows.filter(function(r){ return !inP(r); }).concat(add);
+    if(await dbkPush(nu,'digitaco',digiSig)!=='ok') throw 0;
+    DIGI=fromGasDigitaco(nu); DIGI.file=fname; try{ localStorage.setItem(LS_DIGI, JSON.stringify(DIGI)); }catch(e){} dirty(); setGasStatus('ok');
+    digiInfo('ファイル：'+fname+' ／ '+p.persons.length+'名・'+p.from+'〜'+p.to+' を'+(old.length?'新しい内容に置き換えました（前のデータは残りません）。':'取り込みました。'));
+  }catch(e){ if(!(e&&e.message==='auth')){ setGasStatus('err'); digiInfo('保存できたか確認できません。もう一度ドロップしてください（同じ期間は置き換わるので二重になりません）。',true); } }
+  finally{ _digiBusy=false; renderDigitaco(); }
 }
 function digiMin(v){
   if(v==null||v==='') return 0;
@@ -2946,7 +2965,7 @@ function digiDate(v){
   var m=String(v).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/); return m?(m[1]+'-'+pad(+m[2])+'-'+pad(+m[3])):'';
 }
 function parseDigitaco(wb){
-  var persons=[], dateSet={};
+  var persons=[], dateSet={}, all=[];
   wb.SheetNames.forEach(function(sn){
     if(!/^\s*\d/.test(sn)) return;                 // 従業員シートは番号始まり
     var ws=wb.Sheets[sn];
@@ -2966,14 +2985,14 @@ function parseDigitaco(wb){
     var name=sn.replace(/^\s*\d+[_\s　]*/,'').replace(/\s+/g,'').trim();
     var days={};
     for(var r=hr+1;r<rows.length;r++){
-      var row=rows[r]||[]; var ds=digiDate(row[dateCol]); if(!ds) continue;
+      var row=rows[r]||[]; var ds=digiDate(row[dateCol]); if(!ds) continue; all.push(ds);
       var mn=digiMin(row[kinCol]); if(mn>0){ days[ds]=mn; dateSet[ds]=1; }
     }
     if(Object.keys(days).length) persons.push({empno:empno,name:name,days:days});
   });
   persons.sort(function(a,b){ return (Number(a.empno)||999)-(Number(b.empno)||999); });
   var dates=Object.keys(dateSet).sort();
-  return {persons:persons, dates:dates};
+  all.sort(); return {persons:persons, dates:dates, from:all[0]||'', to:all[all.length-1]||''};
 }
 function digiFmt(mn,unit){ if(!mn) return ''; return unit==='hm' ? (Math.floor(mn/60)+':'+pad(mn%60)) : String(mn); }
 function renderDigitaco(){
