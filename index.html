@@ -186,7 +186,7 @@
 </div>
 <header>
   <h1>❄ 除排雪管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-18 版</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-18 版2</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2343,13 +2343,13 @@ function dbkSeason(month){ return DBK_MONTHS.indexOf(Number(String(month).slice(
 function dobokuHaifuRecordsFor(name, month){
   if(!dbkSeason(month)) return [];
   var out=[], gm=dbmDay(), has={}, any=false;
-  function add(d,y,h,m,w){ out.push({day:Number(d.slice(8)),日付:d,昼夜:y,職種:'土木',現場:'除雪手当（'+(w||'土木日報')+'）',時間:h,金額:m,src:'土木日報'}); }
-  function each(d,g){ g.forEach(function(x){ if(!gOut(x)&&x.hours>0) add(d,x.yoru==='夜'?'夜':'昼',x.hours,gMoney(x.hours,gTan(x)),x.genba); }); }
+  function add(d,y,h,m,w){ out.push({day:Number(d.slice(8)),日付:d,昼夜:y,職種:'土木',現場:w||'除雪手当（土木日報）',時間:h,金額:m,src:'土木日報'}); }
+  function each(d,g){ g.forEach(function(x){ if(!gOut(x)&&x.hours>0) add(d,x.yoru==='夜'?'夜':'昼',x.hours,gMoney(x.hours,gTan(x)),x.naiyo||x.genba); }); }   // 配布資料の内容：作業内容 → 土木現場 → 除雪手当（土木日報）
   DOBOKU.forEach(function(r){
     if(r.date.slice(0,7)!==month) return; any=true; if(empName(r.name)!==name) return; has[r.date]=1; if(r.use==='×') return;
     var g=gm[name+'|'+r.date]||[], h=g.reduce(function(a,x){return a+x.hours;},0), m=dbkUseMoney(r);
     if(gFixed(g)||(g.length&&r.teate>0&&Math.abs(h*DBK_RATE-r.teate)<1)) each(r.date,g);   // 直した日・時間が合う日は、月報の1件ごとに分ける
-    else if(m>0) add(r.date,dbkNight(r)?'夜':'昼',m/DBK_RATE,m,g.map(function(x){return x.genba;}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}).join('・'));
+    else if(m>0) add(r.date,dbkNight(r)?'夜':'昼',m/DBK_RATE,m,g.map(function(x){return x.naiyo||x.genba;}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}).join('・'));
   });
   Object.keys(gm).forEach(function(k){ var q=k.split('|'); if(q[0]===name&&q[1].slice(0,7)===month&&!has[q[1]]&&(!any||gFixed(gm[k]))) each(q[1],gm[k]); });   // 手当表がない月は月報の時間×600円。手当表にない日も、直した分は入れる
   return out;
