@@ -186,13 +186,11 @@
 </div>
 <header>
   <h1>❄ 除排雪管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-18 版5</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-18 版8</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
-  <button data-tab="home" class="active" onclick="showTab('home')">ホーム</button>
-  <button data-tab="dash" onclick="showTab('dash')">ダッシュボード</button>
-  <button data-tab="nippou" onclick="showTab('nippou')">日報</button>
+  <button data-tab="nippou" class="active" onclick="showTab('nippou')">日報</button>
   <button data-tab="doboku" onclick="showTab('doboku')">土木日報</button>
   <button data-tab="import" onclick="showTab('import')">GPS取込</button>
   <button data-tab="digitaco" onclick="showTab('digitaco')">デジタコ</button>
@@ -204,25 +202,8 @@
 </nav>
 <div class="wrap">
 
-  <!-- ====== ホーム ====== -->
-  <section class="tab active" id="tab-home">
-    <div class="card">
-      <h2>ホーム</h2>
-      <p class="hint">GPS取込で集計すると、ここに当日の出動・時間・手当のサマリーが表示されます。</p>
-      <div id="home-body"></div>
-    </div>
-  </section>
-
-  <!-- ====== ダッシュボード ====== -->
-  <section class="tab" id="tab-dash">
-    <div class="card">
-      <h2>ダッシュボード</h2>
-      <div id="dash-body"></div>
-    </div>
-  </section>
-
-  <!-- ====== 日報（蓄積） ====== -->
-  <section class="tab" id="tab-nippou">
+  <!-- ====== 日報 ====== -->
+  <section class="tab active" id="tab-nippou">
     <div class="card">
       <h2>日報を入力する（GPSなしの機械・手書きの分）</h2>
       <p class="hint">GPSのない作業はここで登録します。GPSの分は「GPS取込」→「日報に保存」で入ります。どちらも下の一覧にたまり、金額は単価マスタから自動で計算します。<b>社員・アルバイトは配布資料</b>、<b>下請けは支給計算と外注・請求</b>に反映します。</p>
@@ -509,8 +490,6 @@ function showTab(name){
   dirty();
   document.querySelectorAll('nav button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab===name); });
   document.querySelectorAll('.tab').forEach(function(s){ s.classList.toggle('active', s.id==='tab-'+name); });
-  if(name==='home') renderHome();
-  if(name==='dash') renderDash();
   if(name==='import' && RAW.length && AGG.length) aggregate();   // マスタ変更を単価に反映
   if(name==='master') buildMasterCard();
   if(name==='giyu') renderGiyu();
@@ -2556,6 +2535,9 @@ function ovList(month){
           if(z[0]>p[0]) o.fix={s:q[0],st:me.st,en:hm(z[0]),what:'終了',t:hm(z[0])}; else if(z[1]<p[1]) o.fix={s:q[0],st:hm(z[1]),en:me.en,what:'開始',t:hm(z[1])}; return !!o.fix; });
         out.push(o);
       } });
+    // 土木日報の休憩に、重なった時間を足し済みなら出さない（足した休憩 ≧ その記録と重なる時間の合計）
+    var tot=new Map(); out.forEach(function(o){ var d=o.a.src==='土木日報'?o.a:(o.b.src==='土木日報'?o.b:null); if(d&&o.a.src!==o.b.src) tot.set(d.ref,(tot.get(d.ref)||0)+o.min); });
+    out=out.filter(function(o){ var d=o.a.src==='土木日報'?o.a:(o.b.src==='土木日報'?o.b:null), g=d&&d.ref, org=g&&gOrg(g); if(!org||o.a.src===o.b.src) return true; return ((Number(g.brk)||0)-(Number(org.brk)||0))*60+0.5<Math.ceil(tot.get(g)/15)*15; });
     return out.sort(function(p,q){ return p.a.date.localeCompare(q.a.date); });
   });
 }
@@ -2617,7 +2599,7 @@ async function dbeSave(){
 }
 function dbeHtml(cols){
   var dis=_dbkBusy?' disabled':'', E=DBE, a=0, b=0, gl={}; GEPPO.forEach(function(g){ if(g.genba) gl[g.genba]=1; });
-  var h=E.rows.map(function(g,j){ var d=E.d[j], n=gFix(g,d), m0=gMoney(g.hours,gTan(g)), m1=gMoney(Math.max(0,n.hours),gTan(n)), bs=[0,0.5,0.75,1,1.5,2]; a+=m0; b+=m1; if(bs.indexOf(d.brk)<0) bs.push(d.brk);
+  var h=E.rows.map(function(g,j){ var d=E.d[j], n=gFix(g,d), m0=gMoney(g.hours,gTan(g)), m1=gMoney(Math.max(0,n.hours),gTan(n)), bs=Array.from({length:21},function(_,k){return k*0.25;});   // 休憩は0〜5時間、0.25刻み a+=m0; b+=m1; if(bs.indexOf(d.brk)<0) bs.push(d.brk);
     return '<tr><td class="mono" style="white-space:nowrap">'+g.date.slice(5).replace('-','/')+'</td><td><select class="in" aria-label="昼夜"'+dis+' onchange="dbeSet('+j+',\'yoru\',this.value)">'+['昼','夜'].map(function(v){return '<option'+(v===d.yoru?' selected':'')+'>'+v+'</option>';}).join('')+'</select></td>'
       +'<td style="white-space:nowrap">'+timeSel(d.st,"dbeSet("+j+",'st',VAL)",dis)+' 〜 '+timeSel(d.en,"dbeSet("+j+",'en',VAL)",dis)+'</td><td><select class="in" aria-label="休憩"'+dis+' onchange="dbeSet('+j+',\'brk\',this.value)">'+bs.sort(function(x,y){return x-y;}).map(function(v){return '<option'+(v===d.brk?' selected':'')+'>'+v+'</option>';}).join('')+'</select></td>'
       +'<td class="right mono" style="white-space:nowrap">'+g.hours+'h'+(n.hours!==g.hours?' → <b>'+n.hours+'h</b>':'')+'</td><td><input class="in" list="dbe-genba" aria-label="土木現場" style="width:150px"'+dis+' value="'+esc(d.genba)+'" onchange="dbeSet('+j+',\'genba\',this.value)"></td><td><input class="in" aria-label="作業内容" style="width:150px"'+dis+' value="'+esc(d.naiyo)+'" onchange="dbeSet('+j+',\'naiyo\',this.value)"></td><td style="white-space:nowrap"><input class="in" aria-label="単価" inputmode="numeric" style="width:58px;text-align:right"'+dis+' value="'+d.tanka+'" onchange="dbeSet('+j+',\'tanka\',this.value)"> 円/h</td>'
@@ -2626,6 +2608,13 @@ function dbeHtml(cols){
     +'<div class="row" style="margin-top:8px"><button class="btn sm" id="dbe-save"'+dis+' onclick="dbeSave()">'+(_dbkBusy?'保存中…':'保存')+'</button><button class="btn sec sm"'+dis+' onclick="DBE=null;renderDoboku()">取消</button>'+(E.rows.length>1?'<button class="btn sec sm"'+dis+' onclick="dbeCopy()">1行目の現場・作業内容を全部に入れる</button>':'')+'<span class="note">'+(a!==b?'金額 ¥'+a.toLocaleString()+' → <b>¥'+b.toLocaleString()+'</b>　':'')+'直した内容は配布資料に反映します。Excelを取り込み直しても残ります。</span></div></div></td></tr>';
 }
 async function dbeOut(j){ var g=DBE&&DBE.rows[j]; if(g&&confirm(g.date+' '+empName(g.name)+' '+g.st+'〜'+g.en+' の記録を配布資料から外します。\n（下の「月報の明細」から戻せます）')){ DBE=null; await dbmDrop(g,true); } }
+// 土木日報の途中でGPSの機械に乗った時間を、土木日報の休憩に足す（二重にならないように）。0.25時間単位に切り上げ
+function ovBrkPlan(o){
+  var s=o.a.src==='土木日報'?'a':(o.b.src==='土木日報'?'b':''), t=s==='a'?o.b:o.a; if(!s||t.src==='土木日報') return null;
+  var g=o[s].ref, add=Math.ceil(o.min/15)/4, n=gFix(g,{brk:Math.round((Number(g.brk)||0)*100+add*100)/100});
+  if(!(n.hours>0)) return null; return {s:s,add:add,brk:n.brk,h0:g.hours,h1:n.hours,m0:gMoney(g.hours,gTan(g)),m1:gMoney(n.hours,gTan(n)),src:t.src};
+}
+async function ovBrk(i){ var o=ovFind(i), p=o&&ovBrkPlan(o); if(!p) return; OVE=null; var g=o[p.s].ref; await dbmSave(GEPPO.map(function(x){ return x===g?gFix(g,{brk:p.brk}):x; })); }
 function ovCard(o,i,ok,dis){
   var E=OVE&&OVE.k===o.k?OVE:null, yen=function(v){ return v==null?'':'¥'+v.toLocaleString(); };
   function row(s){
@@ -2636,6 +2625,7 @@ function ovCard(o,i,ok,dis){
       +'<td style="white-space:nowrap">'+(c?'<button class="btn xs"'+dis+' onclick="ovSave('+i+',\''+s+'\',\''+E.st+'\',\''+E.en+'\','+(E.tan||0)+')">この内容で保存</button> <button class="btn sec xs"'+dis+' onclick="OVE=null;renderDoboku()">取消</button>':(ok?'':'<button class="btn sec xs ov-del" style="color:#b4231b;border-color:#b4231b"'+dis+' onclick="ovDel('+i+',\''+s+'\')">'+(x.src==='土木日報'?'こちらを外す':'こちらを削除')+'</button>'))+'</td></tr>';
   }
   var act='', x, c;
+  var bp=!ok&&ovBrkPlan(o); if(bp) act+='<button class="btn sm ov-brk"'+dis+' onclick="ovBrk('+i+')">'+bp.src+'の '+bp.add+'時間を、土木日報の休憩に足す（休憩 '+(bp.brk-bp.add)+'→'+bp.brk+'h、¥'+bp.m0.toLocaleString()+' → ¥'+bp.m1.toLocaleString()+'）</button>';
   if(o.fix&&!ok){ x=o[o.fix.s]; c=ovCalc(x,o.fix.st,o.fix.en); if(c.hours>0) act+='<button class="btn sm ov-fix"'+dis+' onclick="ovSave('+i+',\''+o.fix.s+'\',\''+o.fix.st+'\',\''+o.fix.en+'\')">助手の'+o.fix.what+'を '+o.fix.t+' に直す（'+(c.money===x.money?yen(x.money)+' のまま':yen(x.money)+' → '+yen(c.money))+'）</button>'; }
   return '<div class="ov'+(ok?' off':'')+'"><div class="row" style="margin-bottom:4px"><b>'+o.a.date.slice(5).replace('-','/')+'　'+esc(o.name)+'</b><span class="pill" style="background:#fde8e8;border-color:#f3c0c0;color:#b4231b">'+dbmH(o.min)+' 重なり</span>'+(o.fix&&!ok?'<span class="sub">助手を先に降りて、次の作業をしていた可能性があります</span>':'')+'</div>'
     +'<div class="tbl-wrap"><table>'+row('a')+row('b')+'</table></div><div class="row" style="margin-top:6px">'+act+'<button class="btn sec sm"'+dis+' onclick="dbmOk('+i+','+(!ok)+')">'+(ok?'戻す':'このままでよい（確認済み）')+'</button></div></div>';
