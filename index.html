@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>除排雪管理システム</title>
+<title>ケンウン管理システム</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -101,6 +101,7 @@
   .lock-msg{color:#b4231b;font-size:12px;margin-top:8px;min-height:14px}
   #master-host table td input.in,#master-host table td select.in{min-width:60px}
   .tpl-row.pink{background:#ffe3ef}
+  .tpl-extra{margin-top:10px;border-top:2px solid #cfe8d6;padding-top:4px}
   .tpl-role{color:var(--muted);min-width:62px;font-size:11px}
   .tpl-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tpl-ok{color:#1a7f37;font-weight:800}
@@ -178,15 +179,15 @@
 <body>
 <div id="lock">
   <div class="lock-box">
-    <div class="lock-title">❄ 除排雪管理システム</div>
+    <div class="lock-title">❄ ケンウン管理システム</div>
     <div class="lock-sub">Googleアカウントでログインしてください</div>
     <div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div>
     <div id="lock-msg" class="lock-msg"></div>
   </div>
 </div>
 <header>
-  <h1>❄ 除排雪管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-18 版8</span>
+  <h1>❄ ケンウン管理システム</h1>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-23 版</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -1479,7 +1480,12 @@ function timeInputRow(r, gps){
 }
 function renderTemplate(pname){
   var host=document.getElementById('template-panel'); if(!host) return;
-  if(!pname||pname==='民間'){ host.style.display='none'; host.innerHTML=''; return; }
+  if(!pname||pname==='民間'||!PATTERNS[pname]){
+    if(!RAW.length){ host.style.display='none'; host.innerHTML=''; return; }
+    host.style.display='';
+    host.innerHTML='<div class="tpl-head"><b>'+(pname?esc(pname):'出動パターンなし')+'</b><div class="note">テンプレートの照合はしません。助手・作業員・誘導などは、下の「パターン外で人を追加」で登録してください。</div></div>'+extraHtml();
+    return;
+  }
   host.style.display='';
   var pred=PATTERNS[pname];
   var gps=gpsActualSet();
@@ -1519,8 +1525,72 @@ function renderTemplate(pname){
       +'<span class="tpl-name">'+nameHtml+'</span>'
       + right + extra + '</div>';
   });
-  host.innerHTML=html;
+  host.innerHTML=html+extraHtml();
 }
+/* ===== パターン外で人を追加（助手・作業員・誘導など） =====
+   出動パターンに当てはまらない日や、名簿にない組み合わせでも、GPSのない人を登録できるようにする。
+   一緒に乗った車両を選ぶと、その車両のGPSの出勤〜終了が初期値に入る（途中で降りた時は直せる）。 */
+const EXTRA_ROLES=['助手','作業員','誘導','誘導（借上車）','伴走車（パト車）'];
+let EXTRA_SEQ=0;
+let EXTRA_FORM={role:'助手', name:'', reg:''};
+function extraVehicles(){
+  var o={};
+  RAW.filter(function(x){ return x.take && x.登録; }).forEach(function(x){
+    var v=o[x.登録]||(o[x.登録]={reg:x.登録, kisyu:x.機種, drivers:{}, st:null, en:null, yoru:{}});
+    if(x.driver) v.drivers[x.driver]=1;
+    if(x.走開&&(!v.st||x.走開<v.st)) v.st=x.走開;
+    if(x.走終&&(!v.en||x.走終>v.en)) v.en=x.走終;
+    v.yoru[x.昼夜||'夜']=(v.yoru[x.昼夜||'夜']||0)+hoursBetween(x.走開,x.走終);
+  });
+  return Object.keys(o).map(function(k){ var v=o[k]; v.driverList=Object.keys(v.drivers); v.昼夜=Object.keys(v.yoru).sort(function(a,b){ return v.yoru[b]-v.yoru[a]; })[0]||'夜'; return v; })
+    .sort(function(a,b){ return String(a.reg).localeCompare(String(b.reg),'ja'); });
+}
+function extraVehLabel(v){ return (v.kisyu||'')+'　'+v.reg+(v.driverList.length?'（'+v.driverList.join('・')+'）':''); }
+function extraHtml(){
+  var vs=extraVehicles(), f=EXTRA_FORM;
+  var ids=Object.keys(MANUAL).filter(function(id){ return MANUAL[id].extra; });
+  var h='<div class="tpl-extra"><div class="tpl-block" style="background:#e6f4ea">＋ パターン外で人を追加（助手・作業員・誘導など）</div>'
+    +'<div class="note" style="margin:2px 0 4px">一緒に乗った車両を選ぶと、その車両のGPSの時間が入ります。途中で降りた時は時間を直してください。車両がない作業は「車両なし」にして時間を入れます。</div>'
+    +'<div class="tpl-row" style="gap:4px">'
+    +'<select class="in" style="width:118px" onchange="EXTRA_FORM.role=this.value">'+EXTRA_ROLES.map(function(r){ return '<option'+(r===f.role?' selected':'')+'>'+esc(r)+'</option>'; }).join('')+'</select>'
+    +'<input class="in" list="dl-people" placeholder="名前" style="flex:1;min-width:90px" value="'+esc(f.name)+'" oninput="EXTRA_FORM.name=this.value">'
+    +'<select class="in" style="flex:1 1 100%;min-width:0" onchange="EXTRA_FORM.reg=this.value"><option value="">車両なし（時間を入力）</option>'
+    +vs.map(function(v){ return '<option value="'+esc(v.reg)+'"'+(v.reg===f.reg?' selected':'')+'>'+esc(extraVehLabel(v))+'</option>'; }).join('')+'</select>'
+    +'<button class="btn xs" onclick="addExtra()">追加</button></div>';
+  ids.forEach(function(id){
+    var e=MANUAL[id];
+    h+='<div class="tpl-row'+(Number(e.hours)>0?'':' pink')+'" title="'+(Number(e.hours)>0?'':'出勤と終了を入れてください')+'"><span class="tpl-role">'+esc(e.role)+'</span>'
+      +'<span class="tpl-name"><input class="in" list="dl-people" value="'+esc(e.name)+'" onchange="setExtraName(\''+id+'\',this.value)"></span>'
+      +'<button class="btn sec xs" onclick="delExtra(\''+id+'\')" title="取り消す">×</button>'
+      +'<div class="tpl-break"><span class="tpl-time">'+timeSel(e.start,"setManualTime('"+id+"','start',VAL)")
+      +'〜'+timeSel(e.end,"setManualTime('"+id+"','end',VAL)")
+      +' <b>'+(Number(e.hours)||0).toFixed(1)+'h</b> '
+      +'<select class="in" title="昼夜" onchange="setExtraYoru(\''+id+'\',this.value)"><option'+(e.昼夜==='昼'?' selected':'')+'>昼</option><option'+(e.昼夜!=='昼'?' selected':'')+'>夜</option></select>'
+      +'</span></div>'
+      +'<div class="tpl-break"><span class="note">'+(e.reg?'車両 '+esc(e.block||'')+'　'+esc(e.reg)+(e.ope?'（'+esc(e.ope)+'）':''):'車両なし')+'</span></div></div>';
+  });
+  return h+'</div>';
+}
+function addExtra(){
+  var f=EXTRA_FORM, name=String(f.name||'').trim();
+  if(!name){ alert('名前を入れてください'); return; }
+  if(!RAW.length){ alert('先にGPSのExcelを取り込んでください'); return; }
+  var v=f.reg?extraVehicles().find(function(x){ return x.reg===f.reg; }):null;
+  // 同じ人がすでに入っていれば（テンプレートの仮登録・GPSの運転手を含む）二重にならないよう確認
+  var dupe=Object.keys(MANUAL).some(function(k){ return nk(MANUAL[k].name)===nk(name); })
+    || RAW.some(function(x){ return x.take && x.driver && nk(x.driver)===nk(name); });
+  if(dupe && !confirm(name+'さんは、この日の集計にすでに入っています。もう1件追加しますか？')) return;
+  var id='x'+Date.now()+'_'+(++EXTRA_SEQ);
+  var st=v?fmtHM(v.st):'', en=v?fmtHM(v.en):'';
+  MANUAL[id]={rid:id,type:'time',extra:true,基準日:RAW[0].基準日,昼夜:v?v.昼夜:'夜',name:name,role:f.role,
+    block:v?(v.kisyu||''):'',kubun:'社員',tanka:600,start:st,end:en,hours:hmHours(st,en),
+    ope:v?v.driverList.join('・'):'',reg:v?v.reg:'',defReg:v?v.reg:''};
+  EXTRA_FORM.name='';
+  refreshImport();
+}
+function delExtra(id){ delete MANUAL[id]; delete AGG_OV['M|'+id]; refreshImport(); }
+function setExtraName(id, val){ var e=MANUAL[id]; if(!e) return; var v=String(val||'').trim(); if(!v){ alert('名前を空にはできません。取り消す時は×を押してください'); refreshImport(); return; } e.name=v; delete AGG_OV['M|'+id]; refreshImport(); }
+function setExtraYoru(id, val){ var e=MANUAL[id]; if(!e) return; e.昼夜=val; delete AGG_OV['M|'+id]; refreshImport(); }
 // 人の候補（従業員・個人契約・名簿）
 // 並び：社員（番号順）→アルバイト（番号順）→下請け。番号なしは各グループの最後
 function peopleOptions(){
@@ -1552,7 +1622,7 @@ function refreshImport(){
 // 仮登録した人の差し替え（空にするとテンプレートの人に戻る）
 function setManualName(id, val){
   var e=MANUAL[id], r=ROSTER_FULL.find(function(x){return x.id===id;}); if(!e) return;
-  e.name=String(val||'').trim()||(r?r.name:''); delete AGG_OV['M|'+id];
+  e.name=String(val||'').trim()||(r?r.name:e.name); delete AGG_OV['M|'+id];
   refreshImport();
 }
 // GPSで確認できたオペの差し替え
@@ -1744,6 +1814,10 @@ function applyTanka(g, jobSets, legacyTanka){
 function rosterOrder(g){
   if(g.manual && g.rid){
     var im=ROSTER_FULL.findIndex(function(r){return r.id===g.rid;});
+    if(im<0 && MANUAL[g.rid] && MANUAL[g.rid].extra && MANUAL[g.rid].reg){
+      var host=AGG.find(function(a){ return !a.manual && a.regs && a.regs[MANUAL[g.rid].reg]; });
+      if(host) return rosterOrder(host)+0.5;
+    }
     return im>=0?im:9999;
   }
   // 乗った機械の位置を優先（人を差し替えても並びが変わらない）
