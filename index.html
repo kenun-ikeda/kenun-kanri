@@ -39,7 +39,7 @@
   .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
   table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
   th,td{border:1px solid var(--line);padding:5px 8px;text-align:left}
-  th{background:#eef2f7;color:#2a3a49;position:sticky;top:0}
+  th{background:#eef2f7;color:#2a3a49;position:relative;z-index:3;box-shadow:0 1px 0 var(--line)}
   tr.off td{background:#f2f4f7;color:#9aa7b4}
   tr.flag td{background:#fff3e0}
   input.in,select.in{border:1px solid var(--line);border-radius:5px;padding:4px 6px;font-size:12px;font-family:inherit}
@@ -149,6 +149,7 @@
   tr.g-out td{background:#fff3df}
   .giyu-foot{border:2px solid #333;border-top:none;padding:8px 12px;font-size:12px;line-height:1.8;font-weight:700}
   @media print{
+    th{transform:none !important}
     @page{ size:A4 portrait; margin:8mm; }
     header,nav,.no-print,.no-print-card,.note--hide,p.note{display:none !important}
     html,body{background:#fff;font-size:10px}
@@ -190,7 +191,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-23 版2</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-23 版4</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -211,7 +212,7 @@
     <div class="card">
       <h2>日報を入力する（GPSなしの機械・手書きの分）</h2>
       <p class="hint">GPSのない作業はここで登録します。GPSの分は「GPS取込」→「日報に保存」で入ります。どちらも下の一覧にたまり、金額は単価マスタから自動で計算します。<b>社員・アルバイトは配布資料</b>、<b>下請けは支給計算と外注・請求</b>に反映します。</p>
-      <div class="tbl-wrap"><table id="sgf-tbl"><thead><tr><th>日付</th><th>名前</th><th>昼夜</th><th>開始</th><th>終了</th><th>休憩(h)</th><th>機械</th><th>作業内容</th><th>備考</th><th class="right">金額（自動）</th><th></th></tr></thead><tbody id="sgf-body"></tbody></table></div>
+      <div class="tbl-wrap"><table id="sgf-tbl"><thead><tr><th>日付</th><th>名前</th><th>昼夜</th><th>開始</th><th>終了</th><th>休憩(h)</th><th>機械</th><th>作業内容</th><th>備考</th><th>区分</th><th>単価(円)</th><th class="right">金額</th><th></th></tr></thead><tbody id="sgf-body"></tbody></table></div>
       <div class="row" style="margin-top:10px">
         <button class="btn sec" id="sgf-more" onclick="sgfCopy(SGF.length-1)">＋ 同じ内容でもう1人</button>
         <button class="btn" id="sgf-save" onclick="addSagyou()">登録</button>
@@ -3044,12 +3045,21 @@ function fillSagyouLists(){
 }
 // ---- 日報の入力欄（複数人をまとめて登録できる） ----
 let SGF=[], _sgfBusy=false;
-function sgfNew(base){ var t=new Date(); return Object.assign({日付:t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()),名前:'',昼夜:'昼',開始:'',終了:'',休憩:'0',機械:'',作業:'',備考:''},base||{}); }
-function sgfRec(x){ var brk=Number(nk(x.休憩))||0; return {日付:x.日付,名前:String(x.名前).trim(),昼夜:x.昼夜,開始:x.開始,終了:x.終了,休憩:brk,機械:String(x.機械).trim(),作業:String(x.作業).trim(),備考:String(x.備考).trim(),時間:Math.max(0,round1(hmHours(x.開始,x.終了)-brk))}; }
+function sgfNew(base){ var t=new Date(); return Object.assign({日付:t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()),名前:'',昼夜:'昼',開始:'',終了:'',休憩:'0',機械:'',作業:'',備考:'',区分:'',単価:''},base||{}); }
+function sgfRec(x){ var brk=Number(nk(x.休憩))||0;
+  var r={日付:x.日付,名前:String(x.名前).trim(),昼夜:x.昼夜,開始:x.開始,終了:x.終了,休憩:brk,機械:String(x.機械).trim(),作業:String(x.作業).trim(),備考:String(x.備考||'').replace(SG_TAG,'').trim(),時間:Math.max(0,round1(hmHours(x.開始,x.終了)-brk))};
+  // 単価・区分を入れた時は、備考に【単価12000/日額】の形で残す（今までの手直しと同じ保存のしかた）
+  var t=Number(nk(String(x.単価||'').replace(/[,，円¥￥]/g,''))), kb=x.区分==='日額'?'日額':x.区分==='時給'?'社員':'';
+  if(r.名前&&(t>0||kb)){
+    ensureMD(); var a=sgCalc(r, kb||undefined);
+    var k2=kb||(a.kubun==='日額'?'日額':'社員'), tk=t>0?t:a.tanka;
+    if(tk>0) r.備考=(r.備考?r.備考+' ':'')+'【単価'+tk+'/'+k2+'】';
+  }
+  return r; }
 function sgfAmount(x){
   if(!String(x.名前).trim()) return '<span class="muted">—</span>';
   ensureMD(); var o=sgCalc(sgfRec(x));
-  return '<b class="mono">¥'+o.money.toLocaleString()+'</b><div class="note"'+(o.miss?' style="color:#b4231b;font-weight:700"':'')+'>'+o.r.時間.toFixed(1)+'h・'+esc(o.src)+'</div>';
+  return '<b class="mono">¥'+o.money.toLocaleString()+'</b><div class="note"'+(o.miss?' style="color:#b4231b;font-weight:700"':'')+'>'+o.r.時間.toFixed(1)+'h・'+(o.kubun==='日額'?'日額':'時給')+' '+o.tanka.toLocaleString()+'円・'+esc(o.src)+'</div>'+(x.区分&&(x.区分==='日額')!==(o.kubun==='日額')?'<div class="dup">'+esc(x.区分)+'の単価がマスタにありません。単価を入れてください</div>':'');
 }
 function sgfSet(i,k,v){ if(!SGF[i]) return; SGF[i][k]=v; var c=document.getElementById('sgf-amt-'+i); if(c) c.innerHTML=sgfAmount(SGF[i]); sgfButtons(); }
 function sgfButtons(){
@@ -3067,6 +3077,8 @@ function renderSgf(){
       +'<td style="width:54px"><select class="in"'+dis+' onchange="sgfSet('+i+',\'昼夜\',this.value)"><option'+(x.昼夜==='昼'?' selected':'')+'>昼</option><option'+(x.昼夜==='夜'?' selected':'')+'>夜</option></select></td>'
       +'<td>'+timeSel(x.開始,"sgfSet("+i+",'開始',VAL)",dis)+'</td><td>'+timeSel(x.終了,"sgfSet("+i+",'終了',VAL)",dis)+'</td>'+inp('休憩',52,'inputmode="decimal"')
       +inp('機械',160,'list="sg-machines" placeholder="機械・車両"')+inp('作業',160,'list="sg-works" placeholder="候補から選ぶ"')+inp('備考',120)
+      +'<td style="width:72px"><select class="in"'+dis+' title="空欄＝単価マスタのとおり" onchange="sgfSet('+i+',\'区分\',this.value)">'+[['','自動'],['時給','時給'],['日額','日額']].map(function(o){ return '<option value="'+o[0]+'"'+((x.区分||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></td>'
+      +inp('単価',84,'inputmode="numeric" placeholder="自動" title="空欄＝単価マスタの単価。入れるとこの単価で計算します"')
       +'<td class="right" id="sgf-amt-'+i+'">'+sgfAmount(x)+'</td>'
       +'<td style="white-space:nowrap"><button class="btn sec xs"'+dis+' onclick="sgfCopy('+i+')">コピー</button> <button class="btn sec xs"'+dis+' onclick="sgfDel('+i+')" title="この行を消す">×</button></td></tr>';
   }).join('');
@@ -3575,6 +3587,31 @@ function onGoogleCred(resp){
   if(ID_TOKEN){
     gasGet({action:'whoami',idtoken:ID_TOKEN}).then(function(r){ if(r&&r.ok&&r.allowed){ appStart(); } else { ID_TOKEN=''; showSignIn(); } }).catch(function(){ showSignIn(); });
   } else { showSignIn(); }
+})();
+
+/* ===== 表の項目名を、下にスクロールしても画面の上に残す =====
+   表は横スクロールの枠に入っているため、CSSの sticky では止まらない。
+   ページを下にスクロールした分だけ、1行目（項目名）を下にずらして、上のタブのすぐ下に見せる。 */
+(function(){
+  var busy=false;
+  function stick(){
+    busy=false;
+    var nav=document.querySelector('nav'), top=nav?nav.getBoundingClientRect().bottom:0;
+    document.querySelectorAll('.tbl-wrap > table').forEach(function(t){
+      var head=t.rows&&t.rows[0]; if(!head||!head.cells.length||head.cells[0].tagName!=='TH') return;
+      if(!t.offsetParent){ return; }
+      var r=t.getBoundingClientRect(), hh=head.getBoundingClientRect().height, off=0;
+      if(r.top<top && r.bottom>top+hh*2) off=Math.min(top-r.top, r.height-hh*2);
+      var v=off>0?'translateY('+Math.round(off)+'px)':'';
+      if(head.dataset.off===v) return; head.dataset.off=v;
+      for(var k=0;k<head.cells.length;k++) head.cells[k].style.transform=v;
+    });
+  }
+  function ask(){ if(!busy){ busy=true; requestAnimationFrame(stick); } }
+  window.addEventListener('scroll',ask,{passive:true});
+  window.addEventListener('resize',ask);
+  // 表を描き直した時（タブ切替・絞り込みなど）にも合わせる
+  try{ new MutationObserver(ask).observe(document.body,{childList:true,subtree:true}); }catch(e){}
 })();
 </script>
 </body>
