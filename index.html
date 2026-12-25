@@ -191,7 +191,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-23 版4</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-25 版5</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -326,7 +326,7 @@
       <h2>給油表（翌日給油用）</h2>
       <p class="hint">その日 <b>出動した機械（GPS実績）</b>に <b style="color:#c0271c">●</b> が付きます。印刷して翌日の給油にお使いください。「出動のみ表示」で出た機械だけに絞れます。登録番号はGPSと給油表マスタを突き合わせています（ハイフン・空白は無視）。給油表マスタは添付の様式から仮登録しています（後で修正可）。</p>
       <div class="row no-print">
-        <label>日付 <input class="in" id="giyu-date" oninput="renderGiyu()" style="width:120px" placeholder="2026/12/03"></label>
+        <label>日付 <input class="in" type="date" id="giyu-date" onchange="renderGiyu()" oninput="renderGiyu()" style="width:150px"></label>
         <label>給油/担当者 <input class="in" id="giyu-duty" oninput="renderGiyu()" style="width:140px"></label>
         <label style="user-select:none"><input type="checkbox" id="giyu-only" onchange="renderGiyu()"> 出動のみ表示</label>
         <div class="spacer"></div>
@@ -3340,11 +3340,17 @@ function giyuDutySet(){
   var src = AGG.length ? AGG.map(function(g){return g.登録;}) : RAW.filter(function(x){return x.take;}).map(function(x){return x.登録;});
   var set={}; src.forEach(function(r){ String(r||'').split(' / ').forEach(function(v){ set[normReg(v)]=1; }); }); return set;
 }
+// 給油表の日付（カレンダーで選んだ YYYY-MM-DD）を表示用に「2026/12/03(木)」にする
+function giyuDateLabel(v){
+  var m = String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return String(v||'');
+  var d = new Date(+m[1], +m[2]-1, +m[3]);
+  return m[1]+'/'+m[2]+'/'+m[3]+'('+'日月火水木金土'.charAt(d.getDay())+')';
+}
 function renderGiyu(){
   var host=document.getElementById('giyu-body'); if(!host) return;
   var di=document.getElementById('giyu-date');
-  if(di && !di.value && AGG[0]) di.value = AGG[0].基準日;
-  var date = di ? di.value : '';
+  if(di && !di.value && AGG[0]) di.value = normDate(AGG[0].基準日);
+  var date = di ? giyuDateLabel(di.value) : '';
   var duty = document.getElementById('giyu-duty') ? document.getElementById('giyu-duty').value : '';
   document.getElementById('giyu-date-disp').textContent = date || '―';
   document.getElementById('giyu-duty-disp').textContent = duty || '―';
