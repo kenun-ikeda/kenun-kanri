@@ -178,6 +178,15 @@
     tr.g-out td{background:#fff3df !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     table.giyu-tbl th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
+  .dbc-tbl{border-collapse:collapse;font-size:12px}
+  .dbc-tbl th,.dbc-tbl td{border:1px solid var(--line,#d6dde6);padding:3px 6px}
+  .dbc-tbl th.dbc-co{background:#eef3f9;text-align:left}
+  .dbc-tbl th.dbc-nm{font-size:11px;white-space:nowrap;min-width:64px}
+  .dbc-tbl th.dbc-nm .mono{margin-right:2px;color:#6b7785}
+  .dbc-tbl tr.dbc-hol td{background:#f7f8fa}
+  .dbc-tbl td.dbc-zero, .dbc-zero{background:#fdecec !important}
+  .dbc-tbl td.dbc-two, .dbc-two{background:#e3edfb !important;font-weight:700}
+  .dbc-tbl tr.dbc-tot td{background:#f2f5f9}
 </style>
 </head>
 <body>
@@ -191,7 +200,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-25 版5</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-25 版6</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2867,6 +2876,41 @@ function dbkOthers(month){
     return o;
   });
 }
+/*──── 出勤チェック（2026-12-25）：Salesforceのレポート「土木出勤チェック（今月）」と同じ形 ────
+  縦＝日付・日区分、横＝会社ごとの人（従業員番号順）、マス＝その人のその日の日報（月報）の件数。
+  平日に0件のマスは薄い赤、2件以上は青。日区分は手当表の値、なければ 土＝法定外休日・日＝法定休日・ほか＝平日。 */
+let DBK_SUB='main';
+function dbkSubSet(v){ DBK_SUB=v; renderDoboku(); }
+function dbkDayKind(d){ var t=new Date(d+'T00:00:00'), w=t.getDay(); return w===0?'法定休日':(w===6?'法定外休日':'平日'); }
+function dbkCheckHtml(ym){
+  var recs=GEPPO.filter(function(r){ return r.src!=='確認' && String(r.date||'').slice(0,7)===ym; });
+  var tea=DOBOKU.filter(function(r){ return String(r.date||'').slice(0,7)===ym; });
+  if(!recs.length) return '<div class="card"><h2 style="margin:0 0 6px">出勤チェック</h2><p class="hint" style="margin:0">'+esc(ym)+' の「土木日報集計【月報】」がまだ取り込まれていません。上の欄に月報のExcelをドロップすると、ここに人ごと・日ごとの件数が出ます。</p></div>';
+  var kind={}, comp={}, cnt={}, out={}, people={};
+  tea.forEach(function(r){ if(r.day) kind[r.date]=r.day; var n=empName(r.name); if(r.company&&!comp[n]) comp[n]=r.company; people[n]=1; });
+  recs.forEach(function(r){ var n=empName(r.name), k=r.date+'|'+n; people[n]=1; cnt[k]=(cnt[k]||0)+1; if(gOut(r)) out[k]=(out[k]||0)+1; });
+  var P=Object.keys(people).map(function(n){ var e=empOf(n); return {n:n, e:e||{}, c:comp[n]||payCompany(n)||'（会社不明）'}; });
+  var corder={}; (MD.company||[]).forEach(function(r,i){ if(r.name&&corder[r.name]==null) corder[r.name]=i; });
+  P.sort(function(a,b){ var ca=corder[a.c]!=null?corder[a.c]:999, cb=corder[b.c]!=null?corder[b.c]:999; return ca-cb || a.c.localeCompare(b.c) || byNo(a.e,b.e) || a.n.localeCompare(b.n); });
+  var y=+ym.slice(0,4), m=+ym.slice(5,7), last=new Date(y,m,0).getDate(), days=[];
+  for(var d=1; d<=last; d++) days.push(ym+'-'+pad(d));
+  var groups=[]; P.forEach(function(p){ var g=groups[groups.length-1]; if(!g||g.c!==p.c) groups.push(g={c:p.c,n:0}); g.n++; });
+  var h='<div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">出勤チェック（'+esc(ym)+'）</h2><span class="pill">'+P.length+'人</span><span class="pill">日報 '+recs.length+'件</span></div>'
+    +'<p class="hint">「土木日報集計【月報】」の記録を、人ごと・日ごとの件数で並べた表です（Salesforceの「土木出勤チェック」と同じ形）。<span class="dbc-zero" style="padding:0 6px">平日に日報がない日</span>は薄い赤、<span class="dbc-two" style="padding:0 6px">2件以上</span>は青です。「外」は配布資料から外した記録の数です。</p>'
+    +'<div class="tbl-wrap"><table class="dbc-tbl"><tr><th rowspan="2">日付</th><th rowspan="2">日区分</th>'+groups.map(function(g){ return '<th colspan="'+g.n+'" class="dbc-co">'+esc(g.c)+'</th>'; }).join('')+'<th rowspan="2">人数</th></tr>'
+    +'<tr>'+P.map(function(p){ return '<th class="dbc-nm">'+(p.e.no?'<span class="mono">'+esc(p.e.no)+'</span>':'')+esc(p.n)+'</th>'; }).join('')+'</tr>';
+  var colTot=P.map(function(){ return 0; });
+  days.forEach(function(d){
+    var k=kind[d]||dbkDayKind(d), wd=k==='平日', n=0;
+    var cells=P.map(function(p,i){ var c=cnt[d+'|'+p.n]||0, o=out[d+'|'+p.n]||0; if(c){ n++; colTot[i]++; }
+      var cls=c>=2?'dbc-two':(!c&&wd?'dbc-zero':'');
+      return '<td class="right '+cls+'">'+(c?c:'<span class="muted">-</span>')+(o?'<div class="sub">外'+o+'</div>':'')+'</td>'; }).join('');
+    var t=new Date(d+'T00:00:00').getDay();
+    h+='<tr class="'+(wd?'':'dbc-hol')+'"><td class="mono" style="white-space:nowrap">'+esc(d.replace(/-/g,'/'))+'<span class="sub" style="display:inline;margin-left:4px">'+'日月火水木金土'[t]+'</span></td><td style="white-space:nowrap">'+esc(k)+'</td>'+cells+'<td class="right"><b>'+n+'</b></td></tr>';
+  });
+  h+='<tr class="dbc-tot"><td colspan="2"><b>出勤日数</b></td>'+colTot.map(function(v){ return '<td class="right"><b>'+v+'</b></td>'; }).join('')+'<td></td></tr>';
+  return h+'</table></div></div>';
+}
 function renderDoboku(){
   var host=document.getElementById('dbk-body'); if(!host) return; ensureMD();
   var ms=DOBOKU.concat(GEPPO.filter(function(r){return r.src!=='確認';}),SAVED.map(function(r){return {date:normDate(r.基準日)};}),SAGYOU.map(function(r){return {date:r.日付||''};}),(NISSAI||[]).map(function(r){return {date:normDate(r.date)};}),((DIGI&&DIGI.dates)||[]).map(function(d){return {date:d};})).map(function(r){return r.date.slice(0,7);}).filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i;}).sort().reverse();
@@ -2877,7 +2921,10 @@ function renderDoboku(){
   var num=function(v){ return v?String(round1(v)):'<span class="muted">-</span>'; }, sum=function(k){ return P.reduce(function(a,g){return a+g[k];},0); };
   var dupN=R.filter(function(r){ return r.teate>0&&ot[empName(r.name)+'|'+r.date]&&!dbmClear(r); }).length;
   var h=(DBK_LOCAL||DBM_LOCAL)?'<div class="card" style="background:#fff8ec;border-color:#f0d9a8"><b>土木日報は、まだこの端末だけに保存されています。</b><div class="note" style="margin:4px 0 8px">GASに「土木日報」の追加と setupTsuika の実行、デプロイが済んだら、下のボタンで保存してください。</div><button class="btn sm"'+dis+' onclick="dbkUpload()">スプレッドシートに保存</button></div>':'';
-  h+='<div class="row" style="margin:0 0 10px"><label>対象月 <select class="in" id="dbk-month" onchange="DBK_MONTH=this.value;DBK_WHO=\'\';renderDoboku()">'+ms.map(function(m){return '<option'+(m===DBK_MONTH?' selected':'')+'>'+m+'</option>';}).join('')+'</select></label>'+(DBK_WHO?'<span class="pill">'+esc(DBK_WHO)+' だけ表示中</span><button class="btn sec xs" onclick="DBK_WHO=\'\';renderDoboku()">全員を表示</button>':'')+'<div class="spacer"></div><span class="note">明細の並び</span>'+viewBtns(DBK_VIEW,[['person','人別'],['day','日別']],'dbkView')+'</div>'+dbmCards();
+  h+='<div class="row" style="margin:0 0 10px"><label>対象月 <select class="in" id="dbk-month" onchange="DBK_MONTH=this.value;DBK_WHO=\'\';renderDoboku()">'+ms.map(function(m){return '<option'+(m===DBK_MONTH?' selected':'')+'>'+m+'</option>';}).join('')+'</select></label>'+(DBK_WHO?'<span class="pill">'+esc(DBK_WHO)+' だけ表示中</span><button class="btn sec xs" onclick="DBK_WHO=\'\';renderDoboku()">全員を表示</button>':'')+'<div class="spacer"></div>'+(DBK_SUB==='check'?'':'<span class="note">明細の並び</span>'+viewBtns(DBK_VIEW,[['person','人別'],['day','日別']],'dbkView'))+'</div>';
+  h+='<div class="row" style="margin:0 0 10px"><span class="note">表示</span>'+viewBtns(DBK_SUB,[['main','手当・明細'],['check','出勤チェック']],'dbkSubSet')+'</div>';
+  if(DBK_SUB==='check'){ host.innerHTML=h+dbkCheckHtml(DBK_MONTH); return; }
+  h+=dbmCards();
   if(!R.length){ host.innerHTML=h+dbmDetail(); return; }
   h+='<div class="card"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">人ごとの合計（手当表）</h2><span class="pill">'+P.length+'人</span><span class="pill">除雪手当 ¥'+sum('teate').toLocaleString()+'</span><span class="pill">うち配布資料 ¥'+sum('use').toLocaleString()+'</span></div>'
     +'<div class="tbl-wrap"><table id="dbk-sum"><tr><th>番号</th><th>氏名</th><th>会社</th><th class="right">手当の日数</th><th class="right">時間</th><th class="right">除雪手当</th><th class="right">日中残業(h)</th><th class="right">夜手当(h)</th><th class="right">休日日中(h)</th><th class="right">有給(日)</th><th class="right">欠勤(日)</th><th class="right">緊急当番</th><th class="right">借上(km)</th><th></th></tr>'
