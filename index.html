@@ -200,7 +200,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-25 版6</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版7</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -760,7 +760,7 @@ function seedMachine(){
     return hit||{};
   }
   var src=(typeof GIYU_MASTER!=='undefined'?GIYU_MASTER:[]);
-  return src.map(function(g){
+  return src.filter(function(g){ return g.reg; }).map(function(g){
     var mm=matchMachine(g.reg);
     return {reg:g.reg, kisyu:g.kisyu||'', kubun:/市5ち|官/.test(g.reg)?'官貸':'市貸与', area:mm.area||'', driver:mm.driver||'', seikyu:g.seikyu||'', place:g.place||'', memo:g.note||''};
   });
@@ -3346,7 +3346,7 @@ const GIYU_MASTER = [
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:1,  kisyu:'グレーダー', reg:'札幌001る7657'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:2,  kisyu:'グレーダー', reg:'札幌001る69-93'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:3,  kisyu:'グレーダー', reg:'札幌001る70-32'},
-  {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:4,  kisyu:'タイヤショベル', reg:'札幌030さ20-17'},
+  {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:4,  kisyu:'', reg:''},   // 2026-12-26 空き（2017は25番へ）
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:5,  kisyu:'タイヤショベル', reg:'札幌001る72-36'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:6,  kisyu:'タイヤショベル', reg:'札幌030さ20-18'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:7,  kisyu:'タイヤショベル', reg:'札幌030さ20-15'},
@@ -3367,7 +3367,7 @@ const GIYU_MASTER = [
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:22, kisyu:'大型ロータリー車', reg:'札幌930る21-10', note:'運搬排雪/拡幅除雪'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:23, kisyu:'2tトラックキャブオーバー', reg:'札幌100て35-92', note:'運搬排雪/標識車使用'},
   {place:'厚別区北地区マルチ', seikyu:'ケンウン', no:24, kisyu:'2tトラックキャブオーバー', reg:'札幌100る78-79', note:'運搬排雪/標識車使用'},
-  {place:'除雪センター', seikyu:'北日本重機ほか7社道路維持除雪共同企業体', no:25, kisyu:'タイヤショベル', reg:'札幌001る76-61', note:'幹線補助間口/苦情処理/JV貸出'},
+  {place:'除雪センター', seikyu:'北日本重機ほか7社道路維持除雪共同企業体', no:25, kisyu:'タイヤショベル', reg:'札幌030さ20-17', note:'幹線補助間口/苦情処理/JV貸出'},   // 2026-12-26 今年は7661がないため2017
   {place:'除雪センター', seikyu:'北日本重機ほか7社道路維持除雪共同企業体', no:26, kisyu:'ダイナ/トヨエース(1t車)', reg:'札幌800た18-94', note:'JV貸出12.1〜3.31 道路維持車'},
   {place:'除雪センター', seikyu:'北日本重機ほか7社道路維持除雪共同企業体', no:27, kisyu:'三菱パジェロ', reg:'札幌800ま50-50', note:'JV貸出12.1〜3.31 パトロール車'},
   {place:'除雪センター', seikyu:'北日本重機ほか7社道路維持除雪共同企業体', no:28, kisyu:'トヨタバン リース車(ガソリン)', reg:'札幌402わ10-51', note:'スタンド給油'},
@@ -3412,7 +3412,7 @@ function renderGiyu(){
     var seikyu = shown[0].seikyu;
     var horiz = shown.length < 3;   // 行数が少ない場所は横書き2行（縦書きで行が間延びしないように）
     shown.forEach(function(r,i){
-      var out = dset[normReg(r.reg)];
+      var out = r.reg ? dset[normReg(r.reg)] : false;   // 空き行は出動なし
       body += '<tr class="'+(out?'g-out':'')+'">'
         + (i===0? '<td class="'+(horiz?'g-place-h':'g-place')+'" rowspan="'+shown.length+'">'+placeLabel(place,horiz)+'</td>':'')
         + '<td class="g-no">'+esc(r.no)+'</td><td>'+esc(r.kisyu)+'</td><td class="mono">'+esc(r.reg)+'</td>'
@@ -3421,7 +3421,7 @@ function renderGiyu(){
         + '<td class="g-note">'+esc(r.note||'')+'</td></tr>';
     });
   });
-  var cnt = GIYU_MASTER.filter(function(r){ return dset[normReg(r.reg)]; }).length;
+  var cnt = GIYU_MASTER.filter(function(r){ return r.reg && dset[normReg(r.reg)]; }).length;
   host.innerHTML = '<table class="giyu-tbl">'
     + '<tr><th class="c-place">使用場所</th><th class="c-no">番号</th><th>機種</th><th class="c-reg">登録番号</th><th class="c-out">出動</th><th class="c-fuel">給油量</th><th class="c-seikyu">請求先</th><th>備考</th></tr>'
     + body + '</table>'
