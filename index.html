@@ -200,7 +200,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版7</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版8</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -335,7 +335,7 @@
       <h2>給油表（翌日給油用）</h2>
       <p class="hint">その日 <b>出動した機械（GPS実績）</b>に <b style="color:#c0271c">●</b> が付きます。印刷して翌日の給油にお使いください。「出動のみ表示」で出た機械だけに絞れます。登録番号はGPSと給油表マスタを突き合わせています（ハイフン・空白は無視）。給油表マスタは添付の様式から仮登録しています（後で修正可）。</p>
       <div class="row no-print">
-        <label>日付 <input class="in" type="date" id="giyu-date" onchange="renderGiyu()" oninput="renderGiyu()" style="width:150px"></label>
+        <label title="GPSの作業基準日。右上（印刷）の日付はこの翌日になります">出動日 <input class="in" type="date" id="giyu-date" onchange="renderGiyu()" oninput="renderGiyu()" style="width:150px"></label>
         <label>給油/担当者 <input class="in" id="giyu-duty" oninput="renderGiyu()" style="width:140px"></label>
         <label style="user-select:none"><input type="checkbox" id="giyu-only" onchange="renderGiyu()"> 出動のみ表示</label>
         <div class="spacer"></div>
@@ -3383,10 +3383,17 @@ function placeLabel(place, horizontal){
   var map={'ペガス駐車場その他':'ペガス駐車場<br>その他','ペガス屋上除雪':'ペガス屋上<br>除雪'};
   return map[place] || esc(place);
 }
-function giyuDutySet(){
-  var src = AGG.length ? AGG.map(function(g){return g.登録;}) : RAW.filter(function(x){return x.take;}).map(function(x){return x.登録;});
-  var set={}; src.forEach(function(r){ String(r||'').split(' / ').forEach(function(v){ set[normReg(v)]=1; }); }); return set;
+// 出動した機械の一覧。日付（GPSの作業基準日＝出動日）を選ぶと、保存済みの日報（GPS分）からその日の機械を出す（2026-12-26）。
+// 今取り込んでいるGPSと同じ日、または日付が空なら、取り込み中のGPSを使う。
+function giyuDutySet(dateISO){
+  var cur = AGG.length ? normDate(AGG[0].基準日) : '';
+  var src;
+  if(!dateISO || (AGG.length && cur===dateISO)) src = AGG.length ? AGG.map(function(g){return g.登録;}) : RAW.filter(function(x){return x.take;}).map(function(x){return x.登録;});
+  else src = SAVED.filter(function(r){ return normDate(r.元基準||r.基準日)===dateISO; }).map(function(r){ return r.車両; });
+  var set={}; src.forEach(function(r){ String(r||'').split(' / ').forEach(function(v){ if(v) set[normReg(v)]=1; }); }); return set;
 }
+// 日付に n 日足す（YYYY-MM-DD）
+function giyuAddDay(v, n){ var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return ''; var d=new Date(+m[1], +m[2]-1, +m[3]+n); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 // 給油表の日付（カレンダーで選んだ YYYY-MM-DD）を表示用に「2026/12/03(木)」にする
 function giyuDateLabel(v){
   var m = String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return String(v||'');
@@ -3397,12 +3404,13 @@ function renderGiyu(){
   var host=document.getElementById('giyu-body'); if(!host) return;
   var di=document.getElementById('giyu-date');
   if(di && !di.value && AGG[0]) di.value = normDate(AGG[0].基準日);
-  var date = di ? giyuDateLabel(di.value) : '';
+  var sel = di ? di.value : '';
+  var date = sel ? giyuDateLabel(giyuAddDay(sel,1)) : '';   // 右上（印刷）の日付は出動日の翌日（2026-12-26 ユーザー指定）
   var duty = document.getElementById('giyu-duty') ? document.getElementById('giyu-duty').value : '';
   document.getElementById('giyu-date-disp').textContent = date || '―';
   document.getElementById('giyu-duty-disp').textContent = duty || '―';
   var onlyOut = document.getElementById('giyu-only') && document.getElementById('giyu-only').checked;
-  var dset = giyuDutySet();
+  var dset = giyuDutySet(sel);
   var order=[], byPlace={};
   GIYU_MASTER.forEach(function(r){ if(!byPlace[r.place]){ byPlace[r.place]=[]; order.push(r.place); } byPlace[r.place].push(r); });
   var body='';
@@ -3425,7 +3433,7 @@ function renderGiyu(){
   host.innerHTML = '<table class="giyu-tbl">'
     + '<tr><th class="c-place">使用場所</th><th class="c-no">番号</th><th>機種</th><th class="c-reg">登録番号</th><th class="c-out">出動</th><th class="c-fuel">給油量</th><th class="c-seikyu">請求先</th><th>備考</th></tr>'
     + body + '</table>'
-    + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（GPS実績と一致した機械）。給油量は手書き/入力欄です。</div>';
+    + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（'+(sel?esc(giyuDateLabel(sel))+' 出動の':'')+'GPS実績と一致した機械）。給油量は手書き/入力欄です。'+(sel&&!(AGG.length&&normDate(AGG[0].基準日)===sel)?'保存済みの日報（GPS分）から出しています。':'')+'</div>';
 }
 
 /* ========= 外注・請求付け合わせ ========= */
