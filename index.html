@@ -200,7 +200,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版8</span>
+  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版9</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -3390,8 +3390,15 @@ function giyuDutySet(dateISO){
   var src;
   if(!dateISO || (AGG.length && cur===dateISO)) src = AGG.length ? AGG.map(function(g){return g.登録;}) : RAW.filter(function(x){return x.take;}).map(function(x){return x.登録;});
   else src = SAVED.filter(function(r){ return normDate(r.元基準||r.基準日)===dateISO; }).map(function(r){ return r.車両; });
-  var set={}; src.forEach(function(r){ String(r||'').split(' / ').forEach(function(v){ if(v) set[normReg(v)]=1; }); }); return set;
+  var set={}; src.forEach(function(r){ String(r||'').split(' / ').forEach(function(v){ if(v) set[normReg(v)]=1; }); }); return giyuRules(set);
 }
+// 給油表の特別な決まり（2026-12-26 ユーザー指定）
+// ・小型ロータリー 563 が出動した日は、伴走車 5050（三菱パジェロ）も出動扱い
+// ・7657（グレーダー）と 419（ペガス屋上のタイヤショベル）は、給油するかがその時によるので、出動しても●を付けない
+const GIYU_FOLLOW = [{when:'札幌930る563', also:'札幌800ま50-50'}];
+const GIYU_NOMARK = ['札幌001る7657','札幌00る419'];
+function giyuRules(set){ GIYU_FOLLOW.forEach(function(f){ if(set[normReg(f.when)]) set[normReg(f.also)]=1; }); return set; }
+function giyuNoMark(reg){ var n=normReg(reg); return GIYU_NOMARK.some(function(x){ return normReg(x)===n; }); }
 // 日付に n 日足す（YYYY-MM-DD）
 function giyuAddDay(v, n){ var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return ''; var d=new Date(+m[1], +m[2]-1, +m[3]+n); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 // 給油表の日付（カレンダーで選んだ YYYY-MM-DD）を表示用に「2026/12/03(木)」にする
@@ -3420,7 +3427,8 @@ function renderGiyu(){
     var seikyu = shown[0].seikyu;
     var horiz = shown.length < 3;   // 行数が少ない場所は横書き2行（縦書きで行が間延びしないように）
     shown.forEach(function(r,i){
-      var out = r.reg ? dset[normReg(r.reg)] : false;   // 空き行は出動なし
+      var ran = r.reg ? dset[normReg(r.reg)] : false;   // 空き行は出動なし
+      var out = ran && !giyuNoMark(r.reg);                 // 7657・419 は出動しても●を付けない
       body += '<tr class="'+(out?'g-out':'')+'">'
         + (i===0? '<td class="'+(horiz?'g-place-h':'g-place')+'" rowspan="'+shown.length+'">'+placeLabel(place,horiz)+'</td>':'')
         + '<td class="g-no">'+esc(r.no)+'</td><td>'+esc(r.kisyu)+'</td><td class="mono">'+esc(r.reg)+'</td>'
@@ -3429,11 +3437,11 @@ function renderGiyu(){
         + '<td class="g-note">'+esc(r.note||'')+'</td></tr>';
     });
   });
-  var cnt = GIYU_MASTER.filter(function(r){ return r.reg && dset[normReg(r.reg)]; }).length;
+  var cnt = GIYU_MASTER.filter(function(r){ return r.reg && dset[normReg(r.reg)] && !giyuNoMark(r.reg); }).length;
   host.innerHTML = '<table class="giyu-tbl">'
     + '<tr><th class="c-place">使用場所</th><th class="c-no">番号</th><th>機種</th><th class="c-reg">登録番号</th><th class="c-out">出動</th><th class="c-fuel">給油量</th><th class="c-seikyu">請求先</th><th>備考</th></tr>'
     + body + '</table>'
-    + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（'+(sel?esc(giyuDateLabel(sel))+' 出動の':'')+'GPS実績と一致した機械）。給油量は手書き/入力欄です。'+(sel&&!(AGG.length&&normDate(AGG[0].基準日)===sel)?'保存済みの日報（GPS分）から出しています。':'')+'</div>';
+    + '<div class="note" style="margin-top:6px">● 出動 '+cnt+'台（'+(sel?esc(giyuDateLabel(sel))+' 出動の':'')+'GPS実績と一致した機械）。給油量は手書き/入力欄です。563が出動した日は伴走車5050にも●。7657・419は出動しても●を付けません。'+(sel&&!(AGG.length&&normDate(AGG[0].基準日)===sel)?'保存済みの日報（GPS分）から出しています。':'')+'</div>';
 }
 
 /* ========= 外注・請求付け合わせ ========= */
