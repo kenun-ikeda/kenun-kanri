@@ -178,6 +178,26 @@
     tr.g-out td{background:#fff3df !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     table.giyu-tbl th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
+  #dbm-print{display:none}
+  @page dbmland{ size:A4 landscape; margin:8mm; }
+  @media print{
+    body.print-dbm > *:not(#dbm-print){ display:none !important; }
+    body.print-dbm #dbm-print{ display:block !important; }
+    .dp-sheet{ page:dbmland; page-break-after:always; }
+    .dp-sheet:last-child{ page-break-after:auto; }
+    .dp-head{ display:flex; align-items:flex-end; gap:12px; margin:0 0 4px; }
+    .dp-ttl{ font-size:15px; font-weight:800; }
+    .dp-sub{ font-size:12px; font-weight:700; }
+    .dp-stamp{ margin-left:auto; font-size:9px; color:#555; }
+    table.dp-tbl{ width:100%; border-collapse:collapse; font-size:9.5px; }
+    table.dp-tbl th, table.dp-tbl td{ border:1px solid #777; padding:2px 4px; vertical-align:top; transform:none !important; }
+    table.dp-tbl th{ background:#e8edf3; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    table.dp-tbl tr{ page-break-inside:avoid; }
+    table.dp-tbl tr.dp-grp td{ background:#f1f4f8; font-weight:800; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    table.dp-tbl .dp-gsum{ float:right; font-weight:700; }
+    table.dp-tbl tr.dp-off td{ color:#888; text-decoration:line-through; }
+    table.dp-tbl .nw{ white-space:nowrap; } table.dp-tbl .r{ text-align:right; } table.dp-tbl .sm{ font-size:8.5px; font-weight:400; }
+  }
   .dbc-tbl{border-collapse:collapse;font-size:12px}
   .dbc-tbl th,.dbc-tbl td{border:1px solid var(--line,#d6dde6);padding:3px 6px}
   .dbc-tbl th.dbc-co{background:#eef3f9;text-align:left}
@@ -200,7 +220,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2026-12-26 版9</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-01 版10</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2862,9 +2882,44 @@ function dbmCards(){
 }
 function dbmDetail(){
   var L=GEPPO.filter(function(r){ return r.src!=='確認'&&r.date.slice(0,7)===DBK_MONTH&&(!DBK_WHO||empName(r.name)===DBK_WHO); }).sort(function(a,b){ return dbkSort(function(x){return empName(x.name);},function(x){return x.date+(x.st||'');})(a,b); }); if(!L.length) return '';
-  return '<div class="card"><details'+(DBM_OPEN||DBK_WHO?' open':'')+' ontoggle="DBM_OPEN=this.open"><summary style="cursor:pointer;font-weight:800;color:var(--accent)">月報の明細'+(DBK_WHO?'（'+esc(DBK_WHO)+'）':'')+'　'+L.length+'件</summary><div class="tbl-wrap" style="margin-top:8px"><table id="dbm-tbl" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>昼夜</th><th>開始〜終了</th><th class="right">休憩</th><th class="right">時間</th><th>土木現場</th><th>作業内容</th><th class="right">有給</th><th>その他</th><th></th></tr>'
+  return '<div class="card"><details'+(DBM_OPEN||DBK_WHO?' open':'')+' ontoggle="DBM_OPEN=this.open"><summary style="cursor:pointer;font-weight:800;color:var(--accent)">月報の明細'+(DBK_WHO?'（'+esc(DBK_WHO)+'）':'')+'　'+L.length+'件</summary>'+dbmPrintBar()+'<div class="tbl-wrap" style="margin-top:8px"><table id="dbm-tbl" style="white-space:normal"><tr><th>日付</th><th>氏名</th><th>昼夜</th><th>開始〜終了</th><th class="right">休憩</th><th class="right">時間</th><th>土木現場</th><th>作業内容</th><th class="right">有給</th><th>その他</th><th></th></tr>'
     +grpRows(L, function(r){ return DBK_VIEW==='day'?r.date:empName(r.name); }, function(k,g){ var h=g.filter(function(r){return !gOut(r);}).reduce(function(a,r){return a+(Number(r.hours)||0);},0);
         return (DBK_VIEW==='day'?esc(dbkDayLabel(k)):esc(k))+'<span class="sub">'+g.length+'件・'+round1(h).toFixed(1)+'h</span>'; }, function(r){ var x=gOut(r), o=gOrg(r), i=GEPPO.indexOf(r), dis=_dbkBusy?' disabled':''; return '<tr'+(x?' class="off"':'')+'><td class="mono" style="white-space:nowrap">'+esc(r.date)+'</td><td style="white-space:nowrap">'+esc(empName(r.name))+'</td><td>'+esc(r.yoru)+'</td><td class="mono" style="white-space:nowrap">'+(r.st?esc(r.st)+'〜'+esc(r.en):'')+'</td><td class="right mono">'+(r.brk||'')+'</td><td class="right mono">'+(r.hours||'')+'</td><td>'+esc(r.genba)+'</td><td>'+esc(r.naiyo)+'</td><td class="right mono">'+(r.yukyu||'')+'</td><td>'+esc([r.other,r.kyuyu?'給油 '+r.kyuyu:''].filter(Boolean).join('・'))+'</td><td style="white-space:nowrap">'+(x?'<span class="sub">配布資料から外しています</span> <button class="btn sec xs"'+dis+' onclick="dbmDrop(GEPPO['+i+'],false)">戻す</button>':(gChg(r)?'<div class="sub" style="color:#9a6a12">'+(o?'修正済み（元 '+(o.st?esc(o.st)+'〜'+esc(o.en)+' ':'')+o.hours+'h）':'')+(gTan(r)!==DBK_RATE?'単価 '+gTan(r)+'円（元 '+DBK_RATE+'円）':'')+'</div><button class="btn sec xs"'+dis+' onclick="dbmBack(GEPPO['+i+'])">元に戻す</button> ':'')+'<button class="btn sec xs"'+dis+' onclick="dbeOpen(\'d|'+i+'\',[GEPPO['+i+']])">直す</button>')+'</td></tr>'+(DBE&&DBE.k==='d|'+i?dbeHtml(11):''); }, 11)+'</table></div></details></div>';
+}
+/*──── 月報の明細を印刷（2027-01-01）：今の表示（対象月・人の絞り込み・人別/日別）のまま A4横で印刷 ────*/
+let DBM_PBREAK=true;   // 人別のとき、1人ずつ改ページ
+function dbmPrintBar(){
+  return '<div class="row" style="margin-top:8px;gap:10px"><button class="btn sec sm" onclick="dbmPrint()">🖨 月報の明細を印刷（A4横）</button>'
+    +(DBK_VIEW==='day'?'':'<label class="note" style="user-select:none"><input type="checkbox"'+(DBM_PBREAK?' checked':'')+' onchange="DBM_PBREAK=this.checked"> 1人ずつ改ページ（本人に渡す用）</label>')
+    +'<span class="note">今の並び（'+(DBK_VIEW==='day'?'日別':'人別')+'）・'+(DBK_WHO?esc(DBK_WHO)+'さんだけ':'全員')+'で印刷します。</span></div>';
+}
+function dbmPrint(){
+  var L=GEPPO.filter(function(r){ return r.src!=='確認'&&r.date.slice(0,7)===DBK_MONTH&&(!DBK_WHO||empName(r.name)===DBK_WHO); }).sort(function(a,b){ return dbkSort(function(x){return empName(x.name);},function(x){return x.date+(x.st||'');})(a,b); });
+  if(!L.length){ alert('印刷する明細がありません'); return; }
+  var byDay=DBK_VIEW==='day', wd=function(d){ var t=new Date(d+'T00:00:00'); return isNaN(t)?'':'日月火水木金土'[t.getDay()]; };
+  var keyOf=function(r){ return byDay?r.date:empName(r.name); }, groups=[], cur=null;
+  L.forEach(function(r){ var k=keyOf(r); if(!cur||cur.k!==k) groups.push(cur={k:k,rows:[]}); cur.rows.push(r); });
+  var head='<tr><th>日付</th>'+(byDay?'<th>氏名</th>':'')+'<th>昼夜</th><th>開始〜終了</th><th>休憩</th><th>時間</th><th>土木現場</th><th>作業内容</th><th>有給</th><th>その他</th><th>備考</th></tr>';
+  var rowHtml=function(r){ var x=gOut(r), o=gOrg(r), note=x?'配布資料から外した記録':(gChg(r)&&o?'修正済み（元 '+(o.st?o.st+'〜'+o.en+' ':'')+o.hours+'h）':'');
+    return '<tr'+(x?' class="dp-off"':'')+'><td class="mono nw">'+esc(r.date.replace(/-/g,'/'))+'('+wd(r.date)+')</td>'+(byDay?'<td class="nw">'+esc(empName(r.name))+'</td>':'')
+      +'<td class="nw">'+esc(r.yoru||'')+'</td><td class="mono nw">'+(r.st?esc(r.st)+'〜'+esc(r.en):'')+'</td><td class="r mono">'+(r.brk||'')+'</td><td class="r mono">'+(r.hours||'')+'</td>'
+      +'<td>'+esc(r.genba||'')+'</td><td>'+esc(r.naiyo||'')+'</td><td class="r mono">'+(r.yukyu||'')+'</td><td>'+esc([r.other,r.kyuyu?'給油 '+r.kyuyu:''].filter(Boolean).join('・'))+'</td><td class="sm">'+esc(note)+'</td></tr>'; };
+  var hsum=function(rows){ return round1(rows.filter(function(r){return !gOut(r);}).reduce(function(a,r){return a+(Number(r.hours)||0);},0)).toFixed(1); };
+  var days=function(rows){ var o={}; rows.forEach(function(r){ if(!gOut(r)) o[r.date]=1; }); return Object.keys(o).length; };
+  var title='土木日報　月報明細　'+DBK_MONTH.replace('-','年')+'月';
+  var now=new Date(), stamp=now.getFullYear()+'/'+pad(now.getMonth()+1)+'/'+pad(now.getDate())+' 印刷';
+  var sheet=function(gs, sub){ return '<div class="dp-sheet"><div class="dp-head"><span class="dp-ttl">'+esc(title)+'</span><span class="dp-sub">'+esc(sub)+'</span><span class="dp-stamp">'+stamp+'</span></div><table class="dp-tbl">'+head
+      + gs.map(function(g){ var e=byDay?null:empOf(g.k), co=byDay?'':payCompany(g.k);
+          return '<tr class="dp-grp"><td colspan="'+(byDay?11:10)+'">'+(byDay?esc(g.k.replace(/-/g,'/'))+'('+wd(g.k)+')':(e&&e.no?esc(e.no)+'　':'')+esc(g.k)+(co?'　<span class="sm">'+esc(co)+'</span>':''))
+          +'<span class="dp-gsum">'+g.rows.length+'件・'+(byDay?'':days(g.rows)+'日・')+hsum(g.rows)+'時間</span></td></tr>'+g.rows.map(rowHtml).join(''); }).join('')
+      + '</table></div>'; };
+  var html = (!byDay && DBM_PBREAK) ? groups.map(function(g){ return sheet([g], g.k+'さん'); }).join('')
+           : sheet(groups, (DBK_WHO?DBK_WHO+'さん':'全員')+'・'+(byDay?'日別':'人別')+'・'+L.length+'件・'+hsum(L)+'時間');
+  var box=document.getElementById('dbm-print'); if(!box){ box=document.createElement('div'); box.id='dbm-print'; document.body.appendChild(box); }
+  box.innerHTML=html;
+  document.body.classList.add('print-dbm');
+  window.print();
+  setTimeout(function(){ document.body.classList.remove('print-dbm'); box.innerHTML=''; }, 500);
 }
 // 同じ人・同じ日のほかの登録（二重に払っていないかの確認用）
 function dbkOthers(month){
