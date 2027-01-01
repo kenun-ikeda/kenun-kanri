@@ -224,7 +224,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-01 版11</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-01 版12</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -1276,6 +1276,8 @@ function haifuData(name, kubunDisp, month){
   var pp=haifuPeople().find(function(x){return x.name===name;});
   if(pp && pp.teate==='×') return {rows:[], cnt:0, hours:0, money:0};
   var rows=gpsRecordsFor(name, month).concat(digiRecordsFor(name, month)).concat(nisshiHaifuRecordsFor(name, month)).concat(sagyouHaifuRecordsFor(name, month)).concat(dobokuHaifuRecordsFor(name, month));  // GPS＋デジタコ＋捨場 合算
+  // 運搬で金額が0円の行は出さない（デジタコの乗車が数分で0.0時間になった日など。2027-01-01 ユーザー指定）
+  rows=rows.filter(function(r){ return !(/運搬/.test(String(r.現場||'')+String(r.職種||'')) && !(Number(r.金額)>0)); });
   if(!rows.length) return {rows:[], cnt:0, hours:0, money:0};
   rows.sort(function(a,b){ return a.day-b.day || (a.昼夜<b.昼夜?-1:1); });
   var th=rows.reduce(function(s,r){return s+r.時間;},0), tm=rows.reduce(function(s,r){return s+r.金額;},0);
