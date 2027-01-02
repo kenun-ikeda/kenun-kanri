@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版13</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版14</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -509,6 +509,7 @@
     </div>
     <div id="jk-body"></div>
     <input type="file" id="jk-xlsx" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="jkImportFile(this.files[0])">
+    <input type="file" id="jk-xlsx-m" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="jkMonthFile(this.files[0])">
   </section>
 
   <!-- ===== 外注・請求付け合わせ ===== -->
@@ -3881,8 +3882,12 @@ function jkRec(ym,dk){
 function jkList(ym,dk){ var rec=jkRec(ym,dk), ord={}; (JK.set[dk].members||[]).forEach(function(m,i){ ord[jkKey(m.name)]=i; });
   return Object.keys(rec.rows).map(function(k){ return rec.rows[k]; }).sort(function(a,b){ var x=ord[jkKey(a.name)], y=ord[jkKey(b.name)]; x=x==null?999:x; y=y==null?999:y; return x-y; }); }
 // 手当の値（手で入れた値 → なければ自動の値）
+var JK_YM='';   // 今表示している対象月（除雪手当の自動値に使う）
+// 除雪手当の自動値＝配布資料（GPS・日報・デジタコ・捨場日誌・土木日報）のその月の合計
+function jkJosetsu(name,ym){ if(!ym||typeof haifuPeople!=='function') return 0; return tick('jkjs|'+ym+'|'+jkKey(name),function(){ var k=jkKey(name), p=haifuPeople().filter(function(x){ return jkKey(x.name)===k||jkKey(empName(x.name))===k; })[0]; if(!p) return 0; try{ return Math.round(haifuData(p.name,p.kubun,ym).money||0); }catch(e){ return 0; } }); }
 function jkAuto(dk,r,key){
   var st=JK.set[dk];
+  if(key==='josetsu'&&(dk==='unyu'||dk==='doboku')) return jkJosetsu(r.name,JK_YM);
   if(dk==='unyu'&&key==='kariYen') return Math.round(jkNum(jkVal(dk,r,'km'))*(Number(st.kmRate)||0));
   if(dk==='doboku'&&key==='sagyo') return Math.round((Number(r.touban)||0)*(Number(r.toubanTan)||0));
   var d=(r.def||{})[key]; return d==null?'':d;
@@ -3922,6 +3927,7 @@ function jkIn(dk,name,key,val,opt){ opt=opt||{};
   return '<input class="in '+(opt.t?'':'num ')+(opt.auto?'jk-auto':'')+'" style="width:'+(opt.w||72)+'px" value="'+esc(val==null?'':val)+'"'+(opt.ph!=null?' placeholder="'+esc(opt.ph)+'"':'')
     +' onchange="jkEdit(\''+dk+'\',\''+esc(jkKey(name))+'\',\''+key+'\',this.value)">'; }
 function jkCalcHtml(ym,dk){
+  JK_YM=ym;
   var D=JK_DEPTS[dk], st=JK.set[dk], L=jkList(ym,dk), rec=jkRec(ym,dk), H=st.hosho||{};
   var hs=D.kinds.filter(function(k){ return jkNum(H[k[0]]); }).map(function(k){ return k[1]+' '+jkNum(H[k[0]])+'h'; }).join('・')||'なし';
   var h='<div class="card"><h2>'+esc(D.l)+'　'+jkReiwa(ym)+'　計算画面</h2>'
@@ -3932,6 +3938,7 @@ function jkCalcHtml(ym,dk){
   if(dk==='doboku') h+='<button class="btn sm" onclick="jkPullDoboku()">↓ 土木日報から取り込む</button><span class="note">昼時間外・深夜・休日・有給・欠勤・緊急当番の回数を、土木日報（手当表）の月の合計で入れ直します。</span>';
   if(dk==='unyu') h+='<button class="btn sm sec" onclick="jkPasteOpen()">📋 Excelから貼り付け</button><span class="note">デジタコの集計（氏名・時間外・深夜・休日）を貼り付けて実時間に入れます。</span>';
   if(dk==='kita') h+='<label>支給日の表示 <input class="in" style="width:200px" value="'+esc(rec.meta.payday||jkPayday(ym))+'" onchange="jkMeta(\'payday\',this.value)"></label>';
+  if(dk!=='kita') h+='<button class="btn sm sec" onclick="jkMonthOpen()">📄 Excelの表をこの月に取り込む</button>';
   h+='<div class="spacer"></div><button class="btn sm sec" onclick="jkAddPerson()">＋ この月に人を追加</button></div>';
   if(dk==='unyu') h+='<div id="jk-paste" style="display:none;margin-bottom:10px"><textarea id="jk-paste-tx" class="in" style="width:100%;height:110px;font-family:monospace" placeholder="氏名[Tab]時間外[Tab]深夜[Tab]休日 の順（時間は 21.07 でも 21:04 でも可）"></textarea><div class="row" style="margin-top:6px"><button class="btn sm" onclick="jkPasteApply()">取り込む</button><button class="btn sm sec" onclick="jkPasteOpen(false)">閉じる</button><span class="note" id="jk-paste-msg"></span></div></div>';
   // 時間の計算
@@ -4049,6 +4056,7 @@ function jkAddMem(dk){ var n=prompt(JK_DEPTS[dk].l+'に追加する人の氏名'
 
 /* ---- 印刷用の表（Excelの「時間外ほか手当一覧表」と同じ並び） ---- */
 function jkSheetHtml(ym,dk){
+  JK_YM=ym;
   var D=JK_DEPTS[dk], L=jkList(ym,dk), rec=jkRec(ym,dk), f=function(v){ v=Math.round(jkNum(v)); return v?yen(v):'0'; }, fn=function(v){ v=jkNum(v); return v?String(round2(v)):'0'; };
   var cell=function(r,c){ var v=jkVal(dk,r,c[0]); return c[2]==='t'?'<td class="jp-t">'+esc(v||'')+'</td>':(c[2]==='yen'?'<td class="r">'+f(v)+'</td>':'<td class="r">'+fn(v)+'</td>'); };
   var tot={}; var add=function(k,v){ tot[k]=(tot[k]||0)+jkNum(v); };
@@ -4105,6 +4113,42 @@ function jkImportFile(file){
       if(!msg.length){ alert('「N運輸」「N土木」「N北日本」のシートが見つかりませんでした。'); return; }
       jkSave('設定'); renderJikan();
       alert('取り込みました：'+msg.join('、')+'\n\n保証の有無・当番単価・北日本の保証は、設定画面で確認してください。');
+    }catch(err){ alert('Excelを読めませんでした：'+err.message); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+// 「N運輸」「N土木」シート（Excelの時間外表）を、今の対象月・部門の表に取り込む。除雪手当は取り込まず、配布資料の合計を使う
+function jkMonthOpen(){ var f=document.getElementById('jk-xlsx-m'); if(f){ f.value=''; f.click(); } }
+function jkMonthFile(file){
+  if(!file) return;
+  var ym=JK_MONTH, dk=JK_DEPT, mon=+ym.slice(5,7);
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellNF:true}), sn=mon+JK_DEPTS[dk].l;
+      if(!wb.Sheets[sn]){ alert('このExcelに「'+sn+'」のシートがありません。（あるシート：'+wb.SheetNames.join('、')+'）'); return; }
+      var ws=wb.Sheets[sn], c=function(a){ return ws[a]; }, v=function(a){ var x=c(a); return x?x.v:''; }, n=function(a){ var x=v(a); return typeof x==='number'?x:jkNum(x); };
+      var hrs=function(a){ var x=c(a); if(!x||x.v===''||x.v==null) return 0; if(typeof x.v!=='number') return jkNum(x.v); return /h/i.test(x.z||'')?Math.round(x.v*24*100)/100:x.v; };
+      var nm=function(x){ return String(x||'').replace(/\s+/g,'　').trim(); };
+      var rec=JK.mon[ym]=JK.mon[ym]||{}; var R={rows:{},skip:{},meta:{}}, L=[], st=JK.set[dk], mem={};
+      (st.members||[]).forEach(function(m){ mem[jkKey(m.name)]=m; });
+      var row=function(name){ var k=jkKey(name), m=mem[k]; if(!m){ m={name:name,kihon:'',tanka:'',hosho:false,def:{},touban:/須藤/.test(name)?3000:6000}; st.members.push(m); mem[k]=m; } var r=R.rows[k]=jkNewRow(dk,m); L.push(name); return r; };
+      if(dk==='unyu'){
+        for(var i=6;i<=30;i++){ var nn=nm(v('B'+i)); if(!nn) continue; var r=row(nn), m=mem[jkKey(nn)];
+          if(typeof v('T'+i)==='number'){ r.hosho=true; m.hosho=true; }
+          r.real={a:hrs('C'+i), b:hrs('D'+i), c:hrs('E'+i)};
+          r.v={yukyu:n('F'+i), kekkin:n('G'+i), km:n('H'+i), kariYen:n('I'+i), sagyo:n('J'+i), kyusoku:n('L'+i), kyukei:n('M'+i), genba:n('N'+i), unko:n('O'+i), uriage:n('P'+i), memo:String(v('R'+i)||'')}; }
+      } else {
+        var low={}; for(var j=16;j<=40;j++){ var ln=nm(v('B'+j)); if(!ln) continue; low[jkKey(ln)]={kihon:typeof v('H'+j)==='number'?v('H'+j):'', real:(c('N'+j)?{a:n('N'+j),b:n('O'+j),c:n('P'+j)}:null)}; }
+        for(var q=5;q<=15;q++){ var dn=nm(v('B'+q)); if(!dn) continue; var d=row(dn), dm=mem[jkKey(dn)], lw=low[jkKey(dn)]||{};
+          if(lw.kihon){ d.kihon=lw.kihon; d.hosho=true; dm.kihon=lw.kihon; dm.hosho=true; }
+          d.real=lw.real||{a:hrs('C'+q), b:hrs('D'+q), c:hrs('E'+q)};
+          var kt=v('H'+q); d.def={kariTxt:typeof kt==='string'?kt:'', kariYen:n('I'+q)}; dm.def=Object.assign({},dm.def||{},d.def);
+          d.v={yukyu:n('F'+q), kekkin:n('G'+q), sagyo:n('J'+q), memo:String(v('M'+q)||'')}; }
+      }
+      rec[dk]=R; jkSave(ym); jkSave('設定'); renderJikan();
+      alert('「'+sn+'」から'+L.length+'人分を '+jkReiwa(ym)+' に入れました。\n除雪手当は、配布資料のその月の合計を自動で入れています（灰色の数字）。');
     }catch(err){ alert('Excelを読めませんでした：'+err.message); }
   };
   rd.readAsArrayBuffer(file);
