@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版15</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版16</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -3814,7 +3814,7 @@ const JK_DEPTS={
   unyu:{l:'運輸', fmt:'hm',
     kinds:[['a','時間外',1.25],['b','深夜単価',0.25],['c','休日',1.35]],
     hosho:{a:10},
-    cols:[['yukyu','有給','n'],['kekkin','欠勤','n'],['km','車借上 km','n'],['kariYen','借上 支給額','yen'],
+    cols:[['yukyu','有給','n'],['kekkin','欠勤','n'],['km','車借上 km','nt'],['kariYen','借上 支給額','yen'],
           ['sagyo','作業手当','yen'],['josetsu','除雪手当','yen'],['kyusoku','現場休息手当','yen'],['kyukei','休憩協力手当','yen'],
           ['genba','現場手当','yen'],['unko','運行回数手当','yen'],['uriage','時間売上手当','yen']],
     sum:['sagyo','josetsu','kyusoku','kyukei','genba','unko','uriage'], sumL:'計'},
@@ -3833,7 +3833,7 @@ const JK_DEPTS={
     sum:['jikangai','genba'], sumL:'合計', sub:['kazoku','jutaku','shikaku','tsukin','kari','josha','chosei','jikangai','genba'], subL:'手当小計'}
 };
 // 部門ごとの既定値（月ごとに引き継ぐもの）。設定画面で直せる
-const JK_DEFKEYS={unyu:[], doboku:['kariTxt','kariYen'], kita:['kazoku','jutaku','shikaku','tsukin','kari','josha','chosei']};
+const JK_DEFKEYS={unyu:['km','kariYen'], doboku:['kariTxt','kariYen'], kita:['kazoku','jutaku','shikaku','tsukin','kari','josha','chosei']};
 function jkSeed(){   // 給与の数字はここに書かない（公開ページのため）。基本給などは「⚙ 設定」でExcelから取り込むか入力する
   return {unyu:{rate:1075, kmRate:30, hosho:{a:10}, members:[]}, doboku:{hosho:{a:24,c:16}, members:[]}, kita:{hosho:{a:20,c:16}, members:[]}};
 }
@@ -3865,6 +3865,7 @@ function jkSave(what){   // what: 対象月（'2027-01'）か '設定'
 }
 function jkNum(v){ if(v==null||v==='') return 0; var s=String(v).replace(/[,，円\s]/g,'').replace(/[０-９．：]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); });
   var m=s.match(/^(\d+):(\d{1,2})$/); if(m) return Number(m[1])+Number(m[2])/60; var n=Number(s); return isFinite(n)?n:0; }
+function jkIsNum(v){ return v!==''&&v!=null&&isFinite(Number(String(v).replace(/[,，\s]/g,''))); }
 function jkKey(n){ return String(n||'').replace(/[\s\u3000]/g,''); }
 function jkHM(h){ var mi=Math.round((Number(h)||0)*60); return Math.floor(mi/60)+':'+pad(mi%60); }
 function jkH(h,dk){ h=Number(h)||0; if(!h) return dk==='unyu'?'0:00':'0.0'; return JK_DEPTS[dk].fmt==='hm'?jkHM(h):(Math.round(h*100)/100).toFixed(Math.round(h*10)===h*10?1:2); }
@@ -3872,7 +3873,7 @@ function jkReiwa(ym){ var y=+ym.slice(0,4), m=+ym.slice(5,7); return '令和'+(y
 function jkDefMonth(){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); var ym=d.getFullYear()+'-'+pad(d.getMonth()+1); return ym<'2027-01'?'2027-01':ym; }
 function jkMember(dk,name){ var k=jkKey(name); return (JK.set[dk].members||[]).filter(function(m){ return jkKey(m.name)===k; })[0]||null; }
 function jkNewRow(dk,m){ var def={}; (JK_DEFKEYS[dk]||[]).forEach(function(k){ def[k]=(m.def||{})[k]; });
-  return {name:m.name, kihon:m.kihon||'', tanka:m.tanka||'', hosho:!!m.hosho, touban:0, toubanTan:m.touban||6000, real:{}, v:{}, def:def}; }
+  return {noJos:!!m.noJos, name:m.name, kihon:m.kihon||'', tanka:m.tanka||'', hosho:!!m.hosho, touban:0, toubanTan:m.touban||6000, real:{}, v:{}, def:def}; }
 // その月・部門の記録（メンバー設定から行をそろえる）
 function jkRec(ym,dk){
   var M=JK.mon[ym]=JK.mon[ym]||{}, rec=M[dk]=M[dk]||{rows:{}, skip:{}, meta:{}};
@@ -3888,8 +3889,8 @@ var JK_YM='';   // 今表示している対象月（除雪手当の自動値に�
 function jkJosetsu(name,ym){ if(!ym||typeof haifuPeople!=='function') return 0; return tick('jkjs|'+ym+'|'+jkKey(name),function(){ var k=jkKey(name), p=haifuPeople().filter(function(x){ return jkKey(x.name)===k||jkKey(empName(x.name))===k; })[0]; if(!p) return 0; try{ return Math.round(haifuData(p.name,p.kubun,ym).money||0); }catch(e){ return 0; } }); }
 function jkAuto(dk,r,key){
   var st=JK.set[dk];
-  if(key==='josetsu'&&(dk==='unyu'||dk==='doboku')) return jkJosetsu(r.name,JK_YM);
-  if(dk==='unyu'&&key==='kariYen') return Math.round(jkNum(jkVal(dk,r,'km'))*(Number(st.kmRate)||0));
+  if(key==='josetsu'&&(dk==='unyu'||dk==='doboku')) return r.noJos?0:jkJosetsu(r.name,JK_YM);
+  if(dk==='unyu'&&key==='kariYen'){ var km=jkVal(dk,r,'km'); if(jkIsNum(km)&&jkNum(km)>0) return Math.round(jkNum(km)*(Number(st.kmRate)||0)); var dy=(r.def||{}).kariYen; return dy==null||dy===''?0:dy; }
   if(dk==='doboku'&&key==='sagyo') return Math.round((Number(r.touban)||0)*(Number(r.toubanTan)||0));
   var d=(r.def||{})[key]; return d==null?'':d;
 }
@@ -3962,14 +3963,15 @@ function jkCalcHtml(ym,dk){
   h+='</table></div>';
   // 手当
   h+='<h3 style="margin-top:16px">② 有給・欠勤・手当</h3><div class="tbl-wrap"><table class="jk-tbl"><tr><th>氏名</th>'
-    +(dk==='doboku'?'<th class="right">緊急当番<br>回数</th><th class="right">当番単価</th>':'')
+    +(dk!=='kita'?'<th>除雪手当<br>なし</th>':'')+(dk==='doboku'?'<th class="right">緊急当番<br>回数</th><th class="right">当番単価</th>':'')
     +D.cols.map(function(c){ return '<th class="right">'+esc(c[1])+'</th>'; }).join('')
     +'<th class="right">'+esc(D.sumL)+'</th>'+(D.sub?'<th class="right">'+esc(D.subL)+'</th>':'')+'<th>備考</th></tr>';
   L.forEach(function(r){ var n=r.name;
     h+='<tr><td class="nw"><b>'+esc(n)+'</b></td>'
+      +(dk!=='kita'?'<td style="text-align:center"><input type="checkbox"'+(r.noJos?' checked':'')+' title="チェックすると除雪手当を0円にします（部長職など）" onchange="jkEdit(\''+dk+'\',\''+esc(jkKey(n))+'\',\'noJos\',this.checked)"></td>':'')
       +(dk==='doboku'?'<td>'+jkIn(dk,n,'touban',r.touban||'',{w:52})+'</td><td>'+jkIn(dk,n,'toubanTan',r.toubanTan,{w:66})+'</td>':'')
       +D.cols.map(function(c){ var man=jkManual(r,c[0]), v=man?r.v[c[0]]:'', au=jkAuto(dk,r,c[0]);
-        return '<td>'+jkIn(dk,n,'v.'+c[0],v,{w:c[2]==='t'?120:(c[2]==='n'?54:80),t:c[2]==='t',ph:au===''||au==null?'':(c[2]==='yen'?yen(au):String(au)),auto:!man})+'</td>'; }).join('')
+        return '<td>'+jkIn(dk,n,'v.'+c[0],v,{w:c[2]==='t'?120:(c[2]==='n'?54:(c[2]==='nt'?64:80)),t:c[2]==='t'||c[2]==='nt',ph:au===''||au==null?'':(c[2]==='yen'?yen(au):String(au)),auto:!man})+'</td>'; }).join('')
       +'<td class="right mono"><b>'+yen(jkSum(dk,r,D.sum))+'</b></td>'+(D.sub?'<td class="right mono">'+yen(jkSum(dk,r,D.sub))+'</td>':'')
       +'<td>'+jkIn(dk,n,'v.memo',(r.v||{}).memo||'',{w:160,t:true})+'</td></tr>'; });
   h+='</table></div>';
@@ -3984,7 +3986,8 @@ function jkEdit(dk,key,field,val){
   if(field==='hosho') r.hosho=!!val;
   else if(field.indexOf('real.')===0){ r.real=r.real||{}; var s=String(val).trim(); r.real[field.slice(5)]=s===''?'':jkNum(s); }
   else if(field.indexOf('v.')===0){ r.v=r.v||{}; var f=field.slice(2), c=(JK_DEPTS[dk].cols.filter(function(x){return x[0]===f;})[0]||[])[2];
-    r.v[f]=(f==='memo'||c==='t')?String(val):(String(val).trim()===''?'':jkNum(val)); }
+    r.v[f]=(f==='memo'||c==='t'||(c==='nt'&&!jkIsNum(val)))?String(val).trim():(String(val).trim()===''?'':jkNum(val)); }
+  else if(field==='noJos'){ r.noJos=!!val; }
   else if(field==='kihon'||field==='tanka'||field==='touban'||field==='toubanTan'){ var t=String(val).trim(); r[field]=t===''?'':jkNum(t); }
   jkSave(JK_MONTH); jkRerender();
 }
@@ -4031,23 +4034,26 @@ function jkSetHtml(dk){
     +'<div class="row" style="margin-bottom:10px"><b style="font-size:12px">保証時間</b>'
     +D.kinds.map(function(k){ return '<label style="font-size:12px">'+esc(k[1])+' <input class="in num" style="width:56px" value="'+esc(H[k[0]]||'')+'" onchange="jkSetHosho(\''+dk+'\',\''+k[0]+'\',this.value)"> h</label>'; }).join('');
   if(dk==='unyu') h+='<span style="width:14px"></span><label style="font-size:12px">共通の時間単価 <input class="in num" value="'+esc(st.rate)+'" onchange="jkSetTop(\'unyu\',\'rate\',this.value)"> 円</label><label style="font-size:12px">借上 <input class="in num" style="width:56px" value="'+esc(st.kmRate)+'" onchange="jkSetTop(\'unyu\',\'kmRate\',this.value)"> 円/km</label>';
-  h+='</div><div class="tbl-wrap"><table class="jk-tbl"><tr><th>並び</th><th>氏名</th>'+(dk==='unyu'?'<th>時間単価(個別)</th>':'<th>基本給</th>')+'<th>保証あり</th>'
+  h+='</div><div class="tbl-wrap"><table class="jk-tbl"><tr><th>並び</th><th>番号</th><th>氏名</th>'+(dk==='unyu'?'<th>時間単価(個別)</th>':'<th>基本給</th>')+'<th>保証あり</th>'+(dk!=='kita'?'<th>除雪手当なし</th>':'')
     +(dk==='doboku'?'<th>当番単価</th>':'')+dks.map(function(k){ var c=D.cols.filter(function(x){return x[0]===k;})[0]; return '<th>'+esc(c?c[1]:k)+'（毎月）</th>'; }).join('')+'<th></th></tr>';
   (st.members||[]).forEach(function(m,i){
     var inp=function(f,v,w,t){ return '<input class="in'+(t?'':' num')+'" style="width:'+(w||80)+'px" value="'+esc(v==null?'':v)+'" onchange="jkSetMem(\''+dk+'\','+i+',\''+f+'\',this.value)">'; };
     h+='<tr><td class="nw"><button class="btn sec sm" onclick="jkMoveMem(\''+dk+'\','+i+',-1)">▲</button><button class="btn sec sm" onclick="jkMoveMem(\''+dk+'\','+i+',1)">▼</button></td>'
+      +'<td class="mono">'+(function(){ var e=jkEmp(m.name); return e?esc(e.no||''):'<span class="tag nichi" title="従業員マスタに名前がありません">マスタなし</span>'; })()+'</td>'
       +'<td>'+inp('name',m.name,130,true)+'</td><td>'+(dk==='unyu'?inp('tanka',m.tanka,80):inp('kihon',m.kihon,90))+'</td>'
       +'<td style="text-align:center"><input type="checkbox"'+(m.hosho?' checked':'')+' onchange="jkSetMem(\''+dk+'\','+i+',\'hosho\',this.checked)"></td>'
+      +(dk!=='kita'?'<td style="text-align:center"><input type="checkbox"'+(m.noJos?' checked':'')+' onchange="jkSetMem(\''+dk+'\','+i+',\'noJos\',this.checked)"></td>':'')
       +(dk==='doboku'?'<td>'+inp('touban',m.touban,70)+'</td>':'')
       +dks.map(function(k){ var c=D.cols.filter(function(x){return x[0]===k;})[0]; return '<td>'+inp('def.'+k,(m.def||{})[k],c&&c[2]==='t'?130:80,c&&c[2]==='t')+'</td>'; }).join('')
       +'<td><button class="btn sec sm" onclick="jkDelMem(\''+dk+'\','+i+')">削除</button></td></tr>'; });
-  h+='</table></div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="jkAddMem(\''+dk+'\')">＋ メンバーを追加</button><span class="note">削除しても、すでに作った月の表には残ります（その月の計算画面の「×」で外せます）。</span></div></div>';
+  h+='</table></div><div class="row" style="margin-top:8px"><button class="btn sm sec" onclick="jkAddMem(\''+dk+'\')">＋ 名前を入れて追加</button><span class="note">削除しても、すでに作った月の表には残ります（その月の計算画面の「×」で外せます）。</span></div>'
+    +jkEmpPickHtml(dk)+'</div>';
   return h;
 }
 function jkSetHosho(dk,k,v){ var st=JK.set[dk]; st.hosho=st.hosho||{}; st.hosho[k]=String(v).trim()===''?'':jkNum(v); jkSave('設定'); renderJikan(); }
 function jkSetTop(dk,k,v){ JK.set[dk][k]=jkNum(v); jkSave('設定'); renderJikan(); }
 function jkSetMem(dk,i,f,v){ var m=JK.set[dk].members[i]; if(!m) return;
-  if(f==='hosho') m.hosho=!!v; else if(f==='name') m.name=String(v).trim();
+  if(f==='hosho') m.hosho=!!v; else if(f==='noJos') m.noJos=!!v; else if(f==='name') m.name=String(v).trim();
   else if(f.indexOf('def.')===0){ m.def=m.def||{}; var k=f.slice(4), c=(JK_DEPTS[dk].cols.filter(function(x){return x[0]===k;})[0]||[])[2]; m.def[k]=c==='t'?String(v):(String(v).trim()===''?'':jkNum(v)); }
   else m[f]=String(v).trim()===''?'':jkNum(v);
   jkSave('設定'); jkRerender(); }
@@ -4059,7 +4065,7 @@ function jkAddMem(dk){ var n=prompt(JK_DEPTS[dk].l+'に追加する人の氏名'
 function jkSheetHtml(ym,dk){
   JK_YM=ym;
   var D=JK_DEPTS[dk], L=jkList(ym,dk), rec=jkRec(ym,dk), f=function(v){ v=Math.round(jkNum(v)); return v?yen(v):'0'; }, fn=function(v){ v=jkNum(v); return v?String(round2(v)):'0'; };
-  var cell=function(r,c){ var v=jkVal(dk,r,c[0]); return c[2]==='t'?'<td class="jp-t">'+esc(v||'')+'</td>':(c[2]==='yen'?'<td class="r">'+f(v)+'</td>':'<td class="r">'+fn(v)+'</td>'); };
+  var cell=function(r,c){ var v=jkVal(dk,r,c[0]); if(c[2]==='nt') return jkIsNum(v)||v===''||v==null?'<td class="r">'+fn(v)+'</td>':'<td class="jp-t" style="text-align:center">'+esc(v)+'</td>'; return c[2]==='t'?'<td class="jp-t">'+esc(v||'')+'</td>':(c[2]==='yen'?'<td class="r">'+f(v)+'</td>':'<td class="r">'+fn(v)+'</td>'); };
   var tot={}; var add=function(k,v){ tot[k]=(tot[k]||0)+jkNum(v); };
   if(dk==='kita'){
     var K=D.kinds;
@@ -4139,7 +4145,8 @@ function jkMonthFile(file){
         for(var i=6;i<=30;i++){ var nn=nm(v('B'+i)); if(!nn) continue; var r=row(nn), m=mem[jkKey(nn)];
           if(typeof v('T'+i)==='number'){ r.hosho=true; m.hosho=true; }
           r.real={a:hrs('C'+i), b:hrs('D'+i), c:hrs('E'+i)};
-          r.v={yukyu:n('F'+i), kekkin:n('G'+i), km:n('H'+i), kariYen:n('I'+i), sagyo:n('J'+i), kyusoku:n('L'+i), kyukei:n('M'+i), genba:n('N'+i), unko:n('O'+i), uriage:n('P'+i), memo:String(v('R'+i)||'')}; }
+          var km0=v('H'+i); if(typeof km0==='string'&&km0.trim()&&!jkIsNum(km0)){ r.def={km:km0.trim(), kariYen:n('I'+i)}; m.def=Object.assign({},m.def||{},r.def); } else if(m.def){ delete m.def.km; delete m.def.kariYen; }
+          r.v={yukyu:n('F'+i), kekkin:n('G'+i), km:(typeof km0==='number'?km0:(jkIsNum(km0)?jkNum(km0):String(km0||'').trim())), kariYen:n('I'+i), sagyo:n('J'+i), kyusoku:n('L'+i), kyukei:n('M'+i), genba:n('N'+i), unko:n('O'+i), uriage:n('P'+i), memo:String(v('R'+i)||'')}; }
       } else {
         var low={}; for(var j=16;j<=40;j++){ var ln=nm(v('B'+j)); if(!ln) continue; low[jkKey(ln)]={kihon:typeof v('H'+j)==='number'?v('H'+j):'', real:(c('N'+j)?{a:n('N'+j),b:n('O'+j),c:n('P'+j)}:null)}; }
         for(var q=5;q<=15;q++){ var dn=nm(v('B'+q)); if(!dn) continue; var d=row(dn), dm=mem[jkKey(dn)], lw=low[jkKey(dn)]||{};
@@ -4154,6 +4161,23 @@ function jkMonthFile(file){
   };
   rd.readAsArrayBuffer(file);
 }
+
+// 従業員マスタとのつながり：ケンウンの社員→運輸・土木、北日本重機の社員→北日本
+function jkEmp(name){ var k=jkKey(name); return (MD.emp||[]).filter(function(e){ return jkKey(e.name)===k||jkKey(empName(e.name))===k; })[0]||null; }
+function jkEmpDept(e){ var c=String(e.company||''); return /北日本/.test(c)?'kita':(/ケンウン/.test(c)?'ken':''); }
+function jkEmpPickHtml(dk){
+  var grp=dk==='kita'?'kita':'ken', inDept={};
+  (grp==='kita'?['kita']:['unyu','doboku']).forEach(function(d){ (JK.set[d].members||[]).forEach(function(m){ inDept[jkKey(m.name)]=d; }); });
+  var L=(MD.emp||[]).filter(function(e){ return e.name && jkEmpDept(e)===grp && (e.kubun||'社員')==='社員' && !inDept[jkKey(e.name)]; }).sort(byNo);
+  var h='<h3 style="margin-top:14px">従業員マスタから追加（'+(grp==='kita'?'北日本重機の社員 → 北日本':'ケンウンの社員 → 運輸・土木')+'）</h3>';
+  if(!L.length) return h+'<p class="note">従業員マスタの'+(grp==='kita'?'北日本重機':'ケンウン')+'の社員は、全員どこかの部門に入っています。</p>';
+  h+='<p class="note">まだ部門に入っていない人です。押した部門に追加されます。</p><div class="row" style="gap:6px">';
+  L.forEach(function(e){ var i=(MD.emp||[]).indexOf(e);
+    h+='<span class="pill" style="display:inline-flex;gap:6px;align-items:center">'+esc((e.no?e.no+' ':'')+e.name)
+      +(grp==='kita'?'<button class="btn sm" onclick="jkAddEmp(\'kita\','+i+')">北日本へ</button>':'<button class="btn sm" onclick="jkAddEmp(\'unyu\','+i+')">運輸へ</button><button class="btn sm" onclick="jkAddEmp(\'doboku\','+i+')">土木へ</button>')+'</span>'; });
+  return h+'</div>';
+}
+function jkAddEmp(dk,i){ var e=(MD.emp||[])[i]; if(!e) return; JK.set[dk].members.push({name:e.name, kihon:'', tanka:'', hosho:false, def:{}, touban:6000}); jkSave('設定'); renderJikan(); }
 function jkPrint(){
   var box=document.getElementById('jk-print'); if(!box){ box=document.createElement('div'); box.id='jk-print'; document.body.appendChild(box); }
   box.innerHTML=jkSheetHtml(JK_MONTH,JK_DEPT);
