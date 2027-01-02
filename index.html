@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版16</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版17</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -3890,10 +3890,13 @@ function jkJosetsu(name,ym){ if(!ym||typeof haifuPeople!=='function') return 0; 
 function jkAuto(dk,r,key){
   var st=JK.set[dk];
   if(key==='josetsu'&&(dk==='unyu'||dk==='doboku')) return r.noJos?0:jkJosetsu(r.name,JK_YM);
-  if(dk==='unyu'&&key==='kariYen'){ var km=jkVal(dk,r,'km'); if(jkIsNum(km)&&jkNum(km)>0) return Math.round(jkNum(km)*(Number(st.kmRate)||0)); var dy=(r.def||{}).kariYen; return dy==null||dy===''?0:dy; }
+  if(dk==='unyu'&&key==='kariYen'){ var km=jkVal(dk,r,'km'); if(jkIsNum(km)&&jkNum(km)>0) return Math.round(jkNum(km)*(Number(st.kmRate)||0)); if(jkWinterOff(r)) return 0; var dy=(r.def||{}).kariYen; return dy==null||dy===''?0:dy; }
   if(dk==='doboku'&&key==='sagyo') return Math.round((Number(r.touban)||0)*(Number(r.toubanTan)||0));
-  var d=(r.def||{})[key]; return d==null?'':d;
+  var d=(r.def||{})[key];
+  if(jkWinterOff(r)){ if(key==='km'||key==='kariTxt') return ''; if(key==='kariYen') return 0; }   // 冬季の借上は12〜3月だけ
+  return d==null?'':d;
 }
+function jkWinterOff(r){ var df=r.def||{}; if(!/冬季/.test(String(df.km||'')+String(df.kariTxt||''))) return false; var m=+String(JK_YM||'').slice(5,7); return !!m && [12,1,2,3].indexOf(m)<0; }
 function jkVal(dk,r,key){ var v=(r.v||{})[key]; return (v==null||v==='')?jkAuto(dk,r,key):v; }
 function jkManual(r,key){ var v=(r.v||{})[key]; return !(v==null||v===''); }
 // 実時間と保証時間の金額をくらべて、多い方の時間を反映する
