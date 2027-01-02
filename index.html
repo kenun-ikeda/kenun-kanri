@@ -3836,9 +3836,9 @@ function renderGpsDays(){
       +'<td class="nw"><button class="btn sec xs" onclick="gpsdOpen(\''+d+'\')">日付を変える</button> <button class="btn sec xs" onclick="gpsdShow(\''+d+'\')">日報で見る</button></td></tr>';
     if(mv){ var M=GPSD_MOVE, dis=M.busy?' disabled':'';
       h+='<tr><td colspan="8" style="background:#fff8ec;white-space:normal"><div class="row">'
-        +'<b>'+esc(d)+' の</b><select class="in"'+dis+' onchange="GPSD_MOVE.dn=this.value;renderGpsDays()">'
+        +'<b>'+esc(d)+' の</b><select class="in" style="width:auto"'+dis+' onchange="GPSD_MOVE.dn=this.value;renderGpsDays()">'
         +['all','昼','夜'].map(function(v){ var c=v==='all'?o.n:(v==='昼'?o.hiru:o.yoru); return '<option value="'+v+'"'+(M.dn===v?' selected':'')+(c?'':' disabled')+'>'+(v==='all'?'全部':v+'だけ')+'（'+c+'件）</option>'; }).join('')
-        +'</select><span>を</span><input type="date" class="in"'+dis+' value="'+esc(M.to)+'" onchange="GPSD_MOVE.to=this.value"><span>に移す</span>'
+        +'</select><span>を</span><input type="date" class="in" style="width:150px"'+dis+' value="'+esc(M.to)+'" onchange="GPSD_MOVE.to=this.value"><span>に移す</span>'
         +'<button class="btn sec xs"'+dis+' onclick="GPSD_MOVE.to=gpsdAdd(\''+d+'\',1);renderGpsDays()">翌日</button><button class="btn sec xs"'+dis+' onclick="GPSD_MOVE.to=gpsdAdd(\''+d+'\',-1);renderGpsDays()">前日</button>'
         +'<button class="btn xs"'+dis+' onclick="gpsdMove()">'+(M.busy?'保存中…':'移す')+'</button><button class="btn sec xs"'+dis+' onclick="GPSD_MOVE=null;renderGpsDays()">やめる</button></div>'
         +'<div class="note">作業内容・時間・金額はそのままで、日付だけを変えます。元のGPSの基準日は記録しておき、給油表の●は元の日で付きます。</div></td></tr>'; }
