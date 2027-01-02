@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版14</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版15</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -3851,7 +3851,7 @@ function jkFromSync(rows){
   if(set){ var s0=jkSeed(); Object.keys(JK_DEPTS).forEach(function(k){ if(!set[k]) set[k]=s0[k]; }); JK.set=set; }
   JK.mon=mon; jkKeepLocal();
 }
-var _jkTimer={};
+var _jkTimer={}, _jkQ=Promise.resolve();
 function jkSave(what){   // what: 対象月（'2027-01'）か '設定'
   jkKeepLocal();
   clearTimeout(_jkTimer[what]);
@@ -3859,7 +3859,8 @@ function jkSave(what){   // what: 対象月（'2027-01'）か '設定'
     var ts=new Date().toISOString(), rows=[];
     if(what==='設定') Object.keys(JK.set).forEach(function(k){ rows.push({month:'設定', dept:k, name:'', data:JSON.stringify(JK.set[k]), ts:ts}); });
     else { var m=JK.mon[what]||{}; Object.keys(m).forEach(function(k){ rows.push({month:what, dept:k, name:'', data:JSON.stringify(m[k]), ts:ts}); }); }
-    gasTx('replaceWhere','jikangai',{field:'month', value:what, rows:rows, prefix:false});
+    // 同じシートへの書き込みが重なると片方が消えるので、1件ずつ順番に送る
+    _jkQ=_jkQ.then(function(){ if(_gasSyncing) return; setGasStatus('saving'); return gasReplaceWhere('jikangai','month',what,rows,false).then(function(res){ setGasStatus(res&&res.ok?'saved':'err'); if(res&&res.ok) setTimeout(function(){setGasStatus('ok');},1200); }); }).catch(function(){ setGasStatus('err'); });
   }, 900);
 }
 function jkNum(v){ if(v==null||v==='') return 0; var s=String(v).replace(/[,，円\s]/g,'').replace(/[０-９．：]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); });
