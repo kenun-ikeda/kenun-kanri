@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版18</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版19</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -2221,6 +2221,7 @@ function nipDeriveOn(d,ov){
 function nipSet(key,val){
   if(!NIP_EDIT||NIP_EDIT.busy) return;
   var d=NIP_EDIT.d; val=String(val==null?'':val).trim();
+  if(key==='日付'){ var nd=normDate(val); if(nd) d.基準日=nd; renderNippou(); return; }
   if(key==='時間'||key==='単価'){ var n=Number(nk(val).replace(/[,¥]/g,'')); if(!isNaN(n)&&n>=0){ d[key]=n; if(key==='単価') NIP_EDIT.miss=''; } }
   else {
     d[key]=val;
@@ -2256,6 +2257,31 @@ async function nipCommit(del){
       alert('スプレッドシート側の内容がこの画面と違っていたため、保存せずに最新を読み込みました。内容を確認して、もう一度編集してください。'); return;
     }
     var nu=Object.assign({},E.d,{金額:nipMoney(E.d)}), out=[];
+    var fromD=normDate(E.row.基準日), toD=normDate(nu.基準日);
+    if(!del && toD && toD!==fromD){   // 日付を変えた：移す先の日に書いてから、元の日から外す
+      var onT=function(r){ return normDate(r.基準日)===toD; };
+      if(nipSig(fromGasNippou(cur.rows).filter(onT))!==nipSig(SAVED.filter(onT))){
+        NIP_EDIT=null; await syncFromGAS(); renderNippou();
+        alert('移す先の日のスプレッドシートの内容がこの画面と違っていたため、保存せずに最新を読み込みました。もう一度編集してください。'); return;
+      }
+      var tRows=SAVED.filter(onT), tRaw=tRows.length?nipSheetDate(tRows[0]):toD, orig=E.row.元基準||fromD;
+      nu.基準日=tRaw; nu.sheetDate=tRaw; nu.元基準=(orig===toD)?'':orig;
+      var tAll=tRows.map(function(r){ return Object.assign({},r,{基準日:tRaw,sheetDate:tRaw}); }).concat([nu]);
+      var rt=await gasReplaceWhere('nippou','date',tRaw,tAll.map(nipToGas));
+      if(handleAuth(rt)){ E.busy=false; return; }
+      if(!rt||!rt.ok){ fail('保存に失敗しました。スプレッドシートの内容を確認してください。'); return; }
+      var tRaws=tRows.map(nipSheetDate).filter(function(x,i,a){ return x!==tRaw&&a.indexOf(x)===i; });
+      for(var q=0;q<tRaws.length;q++){ var rq=await gasReplaceWhere('nippou','date',tRaws[q],[]); if(!rq||!rq.ok){ fail('保存に失敗しました。スプレッドシートの内容を確認してください。'); return; } }
+      SAVED.filter(same).forEach(function(r){ if(r!==E.row) out.push(nipToGas(r)); });
+      var rf=await gasReplaceWhere('nippou','date',sd,out);
+      if(handleAuth(rf)){ E.busy=false; return; }
+      if(!rf||!rf.ok){ fail('移す先には保存しましたが、元の日から外せませんでした。「☁」の表示を押して再読み込みし、元の日に同じ行が残っていないか確認してください。'); return; }
+      var ix=SAVED.indexOf(E.row); NIP_EDIT=null; dirty();
+      SAVED=SAVED.filter(function(r){ return r!==E.row && !onT(r); }).concat(tAll);
+      if(ix<0){ await syncFromGAS(); } else { try{ localStorage.setItem(LS_NIP, JSON.stringify(SAVED)); }catch(e){} }
+      setGasStatus('saved'); setTimeout(function(){ setGasStatus('ok'); },1200);
+      renderNippou(); alert(fromD+' の日報を1件、'+toD+' に移しました。'); return;
+    }
     SAVED.filter(same).forEach(function(r){ if(r!==E.row) out.push(nipToGas(r)); else if(!del) out.push(nipToGas(nu)); });
     var res=await gasReplaceWhere('nippou','date',sd,out);
     if(handleAuth(res)){ E.busy=false; return; }
@@ -2273,8 +2299,9 @@ function nipEditRow(){
   function f(label,body){ return '<label>'+label+body+'</label>'; }
   function inp(key,w,attr){ return '<input class="in"'+dis+' style="width:'+w+'px" value="'+esc(d[key])+'" '+(attr||'')+' onchange="nipSet(\''+key+'\',this.value)">'; }
   function sel(key,list){ return '<select class="in"'+dis+' onchange="nipSet(\''+key+'\',this.value)">'+opt(list,d[key]||'')+'</select>'; }
-  return '<tr><td colspan="13" style="background:#fff8ec;white-space:normal"><b>'+esc(normDate(d.基準日))+' の日報を編集</b>'
+  return '<tr><td colspan="13" style="background:#fff8ec;white-space:normal"><b>'+esc(normDate(E.row.基準日))+' の日報を編集</b>'
     +'<div class="sagyou-form">'
+    +f('日付','<input type="date" class="in"'+dis+' style="width:140px" value="'+esc(normDate(d.基準日))+'" onchange="nipSet(\'日付\',this.value)">')
     +f('昼夜',sel('昼夜',['昼','夜']))+f('運転手',inp('運転手',130,'id="nip-driver" list="dl-people"'))
     +f('会社',sel('会社',(MD.company||[]).map(function(r){return r.name;}).filter(Boolean)))
     +f('車両',inp('車両',170,'list="nip-regs"'))+f('機種・役割',inp('機種',220))+f('作業内容',inp('内容',130,'list="naiyo-list"'))
