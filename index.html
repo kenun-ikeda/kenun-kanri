@@ -250,7 +250,7 @@
 </div>
 <header>
   <h1>❄ ケンウン管理システム</h1>
-  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版17</span>
+  <span class="sub">運行実績・日報・手当の管理　2027-01-02 版18</span>
   <span id="gas-status" class="gas-chip" onclick="syncFromGAS()" title="クリックでスプレッドシートから再読込"></span>
 </header>
 <nav>
@@ -305,6 +305,12 @@
 
   <!-- ====== GPS取込 ====== -->
   <section class="tab" id="tab-import">
+    <div class="card" id="gpsd-card">
+      <div class="row"><h2 style="margin:0">取り込み済みのGPS（日付の一覧）</h2><div class="spacer"></div>
+        <label class="note">月 <input type="month" class="in" id="gpsd-month" style="width:140px" onchange="renderGpsDays()"></label></div>
+      <p class="hint">日報に保存したGPSの分を日付ごとに並べています。日付を間違えて取り込んだ時（民間の出動を前の日で入れた時など）は「日付を変える」で、その日の分をまとめて別の日に移せます。</p>
+      <div id="gpsd-body"></div>
+    </div>
     <div class="card">
       <h2>① GPSのExcelを取り込む</h2>
       <p class="hint">札幌市GPSのエクスポート（.xlsx）をドラッグ＆ドロップ、またはクリックで選択。全行を下の「取込前リスト」に読み込みます。車両のデフォルト運転手は「マスタ」タブで設定できます。</p>
@@ -573,6 +579,7 @@ function showTab(name){
   document.querySelectorAll('nav button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab===name); });
   document.querySelectorAll('.tab').forEach(function(s){ s.classList.toggle('active', s.id==='tab-'+name); });
   if(name==='import' && RAW.length && AGG.length) aggregate();   // マスタ変更を単価に反映
+  if(name==='import') renderGpsDays();
   if(name==='master') buildMasterCard();
   if(name==='giyu') renderGiyu();
   if(name==='nippou') renderSagyou();
@@ -3807,6 +3814,76 @@ function onGoogleCred(resp){
   // 表を描き直した時（タブ切替・絞り込みなど）にも合わせる
   try{ new MutationObserver(ask).observe(document.body,{childList:true,subtree:true}); }catch(e){}
 })();
+
+/* ========= 取り込み済みのGPS：日付の一覧と日付の変更（2027-01-02） ========= */
+var GPSD_MOVE=null;   // {from, dn:'all'|'昼'|'夜', to, busy}
+function gpsdWd(d){ var t=new Date(d+'T00:00:00'); return isNaN(t)?'':'日月火水木金土'.charAt(t.getDay()); }
+function gpsdAdd(d,n){ var t=new Date(d+'T00:00:00'); t.setDate(t.getDate()+n); return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()); }
+function renderGpsDays(){
+  var body=document.getElementById('gpsd-body'); if(!body) return;
+  var mEl=document.getElementById('gpsd-month'), days={};
+  SAVED.forEach(function(r){ var d=normDate(r.基準日); if(!d) return; var o=days[d]=days[d]||{n:0,hiru:0,yoru:0,ppl:{},naiyo:{},moto:{},money:0};
+    o.n++; if(r.昼夜==='夜') o.yoru++; else o.hiru++; if(r.運転手) o.ppl[r.運転手]=1; if(r.内容) o.naiyo[r.内容]=1; if(r.元基準) o.moto[r.元基準]=1; o.money+=Number(r.金額)||0; });
+  var keys=Object.keys(days).sort().reverse();
+  if(mEl&&!mEl.value&&keys.length) mEl.value=keys[0].slice(0,7);
+  var ym=mEl?mEl.value:''; if(ym) keys=keys.filter(function(d){ return d.slice(0,7)===ym; });
+  if(!keys.length){ body.innerHTML='<div class="empty">'+(ym?ym+' の':'')+'取り込み済みのGPSはありません。</div>'; return; }
+  var h='<div class="tbl-wrap"><table><tr><th>日付</th><th class="right">件数</th><th>昼／夜</th><th class="right">人数</th><th>作業内容</th><th>元のGPS基準日</th><th class="right">金額</th><th></th></tr>';
+  keys.forEach(function(d){ var o=days[d], mv=GPSD_MOVE&&GPSD_MOVE.from===d;
+    h+='<tr'+(mv?' style="background:#fff8ec"':'')+'><td class="mono nw"><b>'+esc(d.slice(5).replace('-','/'))+'('+gpsdWd(d)+')</b></td><td class="right">'+o.n+'</td>'
+      +'<td class="nw">'+(o.hiru?'昼 '+o.hiru:'')+(o.hiru&&o.yoru?'　':'')+(o.yoru?'夜 '+o.yoru:'')+'</td><td class="right">'+Object.keys(o.ppl).length+'</td>'
+      +'<td>'+esc(Object.keys(o.naiyo).join('・')||'（未設定）')+'</td><td class="mono">'+esc(Object.keys(o.moto).join('・'))+'</td><td class="right mono">'+yen(o.money)+'</td>'
+      +'<td class="nw"><button class="btn sec xs" onclick="gpsdOpen(\''+d+'\')">日付を変える</button> <button class="btn sec xs" onclick="gpsdShow(\''+d+'\')">日報で見る</button></td></tr>';
+    if(mv){ var M=GPSD_MOVE, dis=M.busy?' disabled':'';
+      h+='<tr><td colspan="8" style="background:#fff8ec;white-space:normal"><div class="row">'
+        +'<b>'+esc(d)+' の</b><select class="in"'+dis+' onchange="GPSD_MOVE.dn=this.value;renderGpsDays()">'
+        +['all','昼','夜'].map(function(v){ var c=v==='all'?o.n:(v==='昼'?o.hiru:o.yoru); return '<option value="'+v+'"'+(M.dn===v?' selected':'')+(c?'':' disabled')+'>'+(v==='all'?'全部':v+'だけ')+'（'+c+'件）</option>'; }).join('')
+        +'</select><span>を</span><input type="date" class="in"'+dis+' value="'+esc(M.to)+'" onchange="GPSD_MOVE.to=this.value"><span>に移す</span>'
+        +'<button class="btn sec xs"'+dis+' onclick="GPSD_MOVE.to=gpsdAdd(\''+d+'\',1);renderGpsDays()">翌日</button><button class="btn sec xs"'+dis+' onclick="GPSD_MOVE.to=gpsdAdd(\''+d+'\',-1);renderGpsDays()">前日</button>'
+        +'<button class="btn xs"'+dis+' onclick="gpsdMove()">'+(M.busy?'保存中…':'移す')+'</button><button class="btn sec xs"'+dis+' onclick="GPSD_MOVE=null;renderGpsDays()">やめる</button></div>'
+        +'<div class="note">作業内容・時間・金額はそのままで、日付だけを変えます。元のGPSの基準日は記録しておき、給油表の●は元の日で付きます。</div></td></tr>'; }
+  });
+  body.innerHTML=h+'</table></div>';
+}
+function gpsdOpen(d){ GPSD_MOVE={from:d, dn:'all', to:gpsdAdd(d,1), busy:false}; renderGpsDays(); }
+function gpsdShow(d){ NIP_DAY=d; showTab('nippou'); try{ renderNippou(); }catch(e){} }
+async function gpsdMove(){
+  var M=GPSD_MOVE; if(!M||M.busy) return;
+  var from=M.from, to=normDate(M.to);
+  if(!to){ alert('移す先の日付を選んでください。'); return; }
+  if(to===from){ alert('同じ日付です。別の日付を選んでください。'); return; }
+  if(_nipSaving||_gasSyncing||_sgBusy||(NIP_EDIT&&NIP_EDIT.busy)){ alert('保存または読み込み中です。少し待ってからもう一度押してください。'); return; }
+  var pick=function(r){ return normDate(r.基準日)===from && (M.dn==='all'||(M.dn==='夜'?r.昼夜==='夜':r.昼夜!=='夜')); };
+  var mv=SAVED.filter(pick); if(!mv.length){ alert('移す日報がありません。'); return; }
+  if(!confirm(from+'（'+(M.dn==='all'?'全部':M.dn+'だけ')+'）のGPS日報 '+mv.length+'件を、'+to+' に移します。よろしいですか？')) return;
+  M.busy=true; _nipSaving=true; renderGpsDays(); setGasStatus('saving');
+  var onF=function(r){ return normDate(r.基準日)===from; }, onT=function(r){ return normDate(r.基準日)===to; }, msg='';
+  try{
+    var cur=await gasGet({action:'read',token:GAS_TOKEN,key:'nippou'}); if(handleAuth(cur)) return;
+    if(!cur||!cur.ok||!Array.isArray(cur.rows)) throw 0;
+    var ex=fromGasNippou(cur.rows);
+    if(nipSig(ex.filter(onF))!==nipSig(SAVED.filter(onF))||nipSig(ex.filter(onT))!==nipSig(SAVED.filter(onT))){
+      _nipSaving=false; await syncFromGAS(); msg='スプレッドシート側の内容がこの画面と違っていたため、変更せずに最新を読み込みました。もう一度「日付を変える」からやり直してください。';
+    } else {
+      var tRows=SAVED.filter(onT), tRaw=tRows.length?nipSheetDate(tRows[0]):to;
+      var moved=mv.map(function(r){ var o=Object.assign({},r,{基準日:tRaw,sheetDate:tRaw}); var orig=r.元基準||from; o.元基準=(orig===to)?'':orig; return o; });
+      // 先に移す先の日を書き、そのあと元の日から外す（途中で止まっても日報が消えないように）
+      var tAll=tRows.map(function(r){ return Object.assign({},r,{基準日:tRaw,sheetDate:tRaw}); }).concat(moved);
+      var res=await gasReplaceWhere('nippou','date',tRaw,tAll.map(nipToGas)); if(handleAuth(res)) return; if(!res||!res.ok) throw 0;
+      var tRaws=tRows.map(nipSheetDate).filter(function(x,i,a){ return x!==tRaw&&a.indexOf(x)===i; });
+      for(var j=0;j<tRaws.length;j++){ var r2=await gasReplaceWhere('nippou','date',tRaws[j],[]); if(handleAuth(r2)) return; if(!r2||!r2.ok) throw 0; }
+      var rest=SAVED.filter(function(r){ return onF(r)&&!pick(r); });
+      var fRaws=SAVED.filter(onF).map(nipSheetDate).filter(function(x,i,a){ return a.indexOf(x)===i; });
+      for(var k=0;k<fRaws.length;k++){ var keep=rest.filter(function(r){ return nipSheetDate(r)===fRaws[k]; }); var r3=await gasReplaceWhere('nippou','date',fRaws[k],keep.map(nipToGas)); if(handleAuth(r3)) return; if(!r3||!r3.ok) throw 0; }
+      SAVED=SAVED.filter(function(r){ return !onT(r)&&!pick(r); }).concat(tAll);
+      try{ localStorage.setItem(LS_NIP, JSON.stringify(SAVED)); }catch(e){}
+      setGasStatus('saved'); setTimeout(function(){ setGasStatus('ok'); },1200);
+      var mEl=document.getElementById('gpsd-month'); if(mEl) mEl.value=to.slice(0,7);
+      GPSD_MOVE=null; msg=from+' の '+mv.length+'件を '+to+' に移しました。';
+    }
+  }catch(e){ setGasStatus('err'); msg='保存できたか確認できませんでした。「☁」の表示を押して再読み込みし、一覧で確認してください。'; }
+  finally{ _nipSaving=false; if(GPSD_MOVE) GPSD_MOVE.busy=false; dirty(); renderGpsDays(); if(msg) alert(msg); }
+}
 /* ========= 時間外表（時間外ほか手当一覧表：運輸・土木・北日本） ========= */
 // 保存先：スプレッドシート「時間外表」（key=jikangai）。1行＝対象月×部門。設定は対象月「設定」の行。
 const LS_JK='kanri_jikangai_v1';
